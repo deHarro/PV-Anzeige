@@ -145,6 +145,8 @@ Version 2.09 - Berechnung der Manual Current Werte im Drawer korrigiert (war imm
              - Korrektur und Komplettierung der beiden Countdown Timer.
              - Entfernen des "üblen Tricks" für die Umstellung auf evcc anstelle SmartCharger -> fixed
              - evcc-Abfragen korrigiert -> NetworkManager nur noch einmalig im Konstruktor erzeugen und laufen lassen -> Stabilität!
+Version 2.10 - Adaption auf evcc >0.315.0 (smart statt PV und MinPV)
+
 
 
   ---> Hinweis: Code läuft _nicht_ stabil mit Qt V6.x. Nach zufälligen Zeiten crasht die App auf dem Tablet ohne Meldung weg (ab V1.17 - 2025-06-21) <---
@@ -152,7 +154,7 @@ Version 2.09 - Berechnung der Manual Current Werte im Drawer korrigiert (war imm
 
 // program version for window title
 #define VERSIONMAJOR    "2"
-#define VERSIONMINOR    "09"
+#define VERSIONMINOR    "10"
 
 //#define DEMOMODE              // generate random power values for checking coloring and arrows
 
@@ -300,6 +302,8 @@ public slots:
     void changeChargeMode(QString);           // display chargeMode in GUI
     void showChargeMode();                 // display currently selected ChargeMode
     void switchManualCurrent();             // send (new) manual current to SmartCharger
+
+    void changeAlwaysCharge(QString state);
 
     void setManualCurrent(int);             // display ManualChargeCurrent 6, 12, 18, 32 A in GUI
     void showManualCurrent();               // display currently selected ManualChargeCurrent

@@ -107,6 +107,13 @@ void Downloader::doSetChargeMode(void)
     QString parameter = "loadpoints/1/mode/" + m_setChargeModeString;
     sendParamToEvcc(parameter);
 }
+
+void Downloader::doSetAlwaysCharge(QString state)
+{
+    QString parameter = "loadpoints/1/alwayscharge/" + state;
+    sendParamToEvcc(parameter);
+}
+
 // \set charging mode of SmartCharger ----------------------------------------
 
 // set manual current of SmartCharger ----------------------------------------

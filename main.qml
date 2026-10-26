@@ -547,7 +547,7 @@ Window {
 
         Text {          // ChargeMode (OFF, SURPLUS, QUICK, MANUAL)
             id: text51
-            x: 220
+            x: 220      // war 220
             y: 8
             width: 70
             color: "#ffffff"
@@ -790,11 +790,11 @@ Window {
                 x: 50
                 y: rectangle1.y - 12                // -- das muss zu window.height passen -> auf WallboxBox zentriert
                 width: 0.66 * window.width
-                height: 0.205 * window.height       // -- window.height -> und der Abstand zu den Markierungen passt
+                height: 0.214 * window.height        // -- Höhe leicht erhöht für die zusätzlichen Buttons
                 dragMargin: 0       // 0.1 * window.width   // prevent drawer from being dragged
                 edge: Qt.RightEdge
                 interactive: true
-                dim: false                          // enable closing by clicking outside of drawer area
+                dim: false                        // enable closing by clicking outside of drawer area
 
                 background: Button {                // enable closing by clicking inside of drawer area
                     Rectangle {
@@ -807,8 +807,9 @@ Window {
                     onHoveredChanged: PowerNodeModel.showChargeMode()   // Buttontext bei open drawer aktualisieren
                     onClicked: drawer2.close()
                 }
-                // Festlegung des Charge Mode (Off, Manual, Surplus, Quick)
-                Button {        // change ChargeMode der Wallbox
+
+                // 1. OFF
+                Button {
                     x: 20
                     y: 10
                     width: 100
@@ -818,11 +819,11 @@ Window {
                     flat: false
                     activeFocusOnTab: false
                     hoverEnabled: true
-//                    onHoveredChanged: PowerNodeModel.showChargeMode()
                     visible: true
                     onClicked: PowerNodeModel.changeChargeMode("OFF")
                 }
-                Button {        // change ChargeMode der Wallbox
+                // 2. QUICK
+                Button {
                     x: 20
                     y: 30
                     width: 100
@@ -832,11 +833,11 @@ Window {
                     flat: false
                     activeFocusOnTab: false
                     hoverEnabled: true
-//                    onHoveredChanged: PowerNodeModel.showChargeMode()
                     visible: true
                     onClicked: PowerNodeModel.changeChargeMode("QUICK")
                 }
-                Button {        // change ChargeMode der Wallbox
+                // 3. SURPLUS
+                Button {
                     x: 20
                     y: 50
                     width: 100
@@ -846,25 +847,54 @@ Window {
                     flat: false
                     activeFocusOnTab: false
                     hoverEnabled: true
-//                    onHoveredChanged: PowerNodeModel.showChargeMode()
                     visible: true
                     onClicked: PowerNodeModel.changeChargeMode("SURPLUS")
                 }
-                Button {        // change ChargeMode der Wallbox
+
+                // 4. Überschrift für Always Charge
+                Text {
                     x: 20
-                    y: 70
+                    y: 74
                     width: 100
                     height: 16
-//                    text: "Manual/Min+PV"      // evtl. als Variable übergeben, abhängig von m_dataProvider
-                    text: PowerNodeModel.chargeModeManual
+                    text: "Always Charge"
+                    color: "white"
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    verticalAlignment: Text.AlignVCenter
+                }
+                // 5. Die drei Always-Charge Optionen (ON, OFF, ONCE) nebeneinander
+                Button {
+                    x: 20
+                    y: 94
+                    width: 45
+                    height: 16
+                    text: "OFF"
                     z: 1
                     flat: false
-                    activeFocusOnTab: false
-                    hoverEnabled: true
-//                    onHoveredChanged: PowerNodeModel.showChargeMode()
-                    visible: true
-                    onClicked: PowerNodeModel.changeChargeMode("MANUAL")
+                    onClicked: PowerNodeModel.changeAlwaysCharge("off")
                 }
+                Button {
+                    x: 70
+                    y: 94
+                    width: 45
+                    height: 16
+                    text: "ON"
+                    z: 1
+                    flat: false
+                    onClicked: PowerNodeModel.changeAlwaysCharge("on")
+                }
+                Button {
+                    x: 120
+                    y: 94
+                    width: 45
+                    height: 16
+                    text: "ONCE"
+                    z: 1
+                    flat: false
+                    onClicked: PowerNodeModel.changeAlwaysCharge("once")
+                }
+
                 Text {          // Überschrift
                     id: text51drawer
                     x: 160
@@ -876,7 +906,7 @@ Window {
                     font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                 }
-                Text {          // ChargeMode (OFF, SURPLUS, QUICK, MANUAL)
+                Text {          // ChargeMode Anzeige
                     id: text51drawer1
                     x: 160
                     y: 40

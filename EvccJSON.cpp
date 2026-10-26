@@ -85,7 +85,29 @@ void EvccJSON::ReadEvccJSON() {
     // Lademodus: OFF, PV, MINPV, NOW
     // Hier den Text für die GUI zusammenstellen
     QString mode         = data.value(loadpoints + "mode").toString();
-    m_EVChargingMode     = (mode == "off" ? "OFF" : mode == "pv" ? "SURPLUS" : mode == "now" ? "QUICK" : "Min+PV");
+    // das ist das Original für evcc < 0.316.0 - erst mal aufheben!
+    // m_EVChargingMode     = (mode == "off" ? "OFF" : mode == "pv" ? "SURPLUS" : mode == "now" ? "QUICK" : "Min+PV");
+
+    // --- das ist der neue Code für evcc >= 0.316.0
+        QString always = data.value(loadpoints + "alwaysCharge").toString(); // "off", "on", "once"
+
+        if (mode == "off") {
+            m_EVChargingMode = "OFF";
+        } else if (mode == "now") {
+            m_EVChargingMode = "QUICK";
+        } else if (mode == "smart") {
+            if (always == "on") {
+                m_EVChargingMode = "SURPLUS (on)";
+            } else if (always == "once") {
+                m_EVChargingMode = "SURPLUS (once)";
+            } else {
+                m_EVChargingMode = "SURPLUS";
+            }
+        } else {
+            // Fallback für Kompatibilität mit älteren evcc-Versionen
+            m_EVChargingMode = (mode == "pv") ? "SURPLUS" : "Min+PV";
+        }
+        // --- das ist der neue Code für evcc >= 0.316.0
 
     // Dynamische Suche für PV-Wechselrichter (nach Titel)
     // Da wir nicht wissen, an welchem Index "Garage" steht, loopen wir kurz durch die Map

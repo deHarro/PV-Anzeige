@@ -36,6 +36,8 @@ public:
 
     // Die Steuer-Befehle (bleiben aktiv)
     void doSetChargeMode(void);
+    void doSetAlwaysCharge(QString state);
+
     void doSetManualCurrent(void);
     void doSetChargerPhases(void);
     void doSetBatDcControl(bool);

@@ -517,23 +517,58 @@ QString PowerNodeModel::chargeModeButtonTxt()
     return (m_chargeModeManual);
 }
 
+// das ist das Original für evcc < 0.316.0 - erst mal aufheben!
+// setting ChargeMode handling
+// void PowerNodeModel::switchChargeMode(QString value)
+// {
+//     if      (value == "OFF")                                            //  EVCC      EDLD
+//         m_setChargeModeString = (m_actDataProviderStr.toUpper() == "EVCC" ? "off"   : "off"     );
+//     else if (value == "QUICK")
+//         m_setChargeModeString = (m_actDataProviderStr.toUpper() == "EVCC" ? "now"   : "quick"   );
+//     else if (value == "SURPLUS")
+//         m_setChargeModeString = (m_actDataProviderStr.toUpper() == "EVCC" ? "pv"    : "surplus" );
+//     else if (value == "MANUAL")
+//         m_setChargeModeString = (m_actDataProviderStr.toUpper() == "EVCC" ? "minpv" : "manual"  );
+//     else
+//         m_setChargeModeString = (m_actDataProviderStr.toUpper() == "EVCC" ? "pv"    : "surplus" );  // default mode
+
+//     downler.doSetChargeMode();
+//     emit chargingDataChanged();                         // refresh GUI
+// }
+// das ist das Original für evcc < 0.316.0 - erst mal aufheben!
+
+// --- das ist der neue Code für evcc >= 0.316.0
 // setting ChargeMode handling
 void PowerNodeModel::switchChargeMode(QString value)
 {
-    if      (value == "OFF")                                            //  EVCC      EDLD
-        m_setChargeModeString = (m_actDataProviderStr.toUpper() == "EVCC" ? "off"   : "off"     );
-    else if (value == "QUICK")
-        m_setChargeModeString = (m_actDataProviderStr.toUpper() == "EVCC" ? "now"   : "quick"   );
-    else if (value == "SURPLUS")
-        m_setChargeModeString = (m_actDataProviderStr.toUpper() == "EVCC" ? "pv"    : "surplus" );
-    else if (value == "MANUAL")
-        m_setChargeModeString = (m_actDataProviderStr.toUpper() == "EVCC" ? "minpv" : "manual"  );
-    else
-        m_setChargeModeString = (m_actDataProviderStr.toUpper() == "EVCC" ? "pv"    : "surplus" );  // default mode
+    if (value == "OFF") {
+        m_setChargeModeString = "off";
+        downler.doSetAlwaysCharge("off");     // Immer sicherheitshalber auf off setzen
+    }
+    else if (value == "QUICK") {
+        m_setChargeModeString = "now";
+        downler.doSetAlwaysCharge("off");     // Immer sicherheitshalber auf off setzen
+    }
+    else if (value == "SURPLUS") {
+        m_setChargeModeString = "smart";
+        downler.doSetAlwaysCharge("off");     // Reines Überschussladen verlangt alwaysCharge = off!
+    }
+    else {
+        m_setChargeModeString = "smart";
+        downler.doSetAlwaysCharge("off");     // Default
+    }
 
     downler.doSetChargeMode();
+    emit chargingDataChanged();               // refresh GUI
+}
+
+void PowerNodeModel::changeAlwaysCharge(QString state)
+{
+    // Hier kannst du direkt die Downloader-Methode ansprechen
+    downler.doSetAlwaysCharge(state);
     emit chargingDataChanged();                         // refresh GUI
 }
+// --- das ist der neue Code für evcc >= 0.316.0
 
 void PowerNodeModel::changeChargeMode(QString value)
 {
