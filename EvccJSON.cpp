@@ -3,6 +3,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <cmath>
 
 Downloader downler; // Diese EINE Zeile muss bleiben, da sie global gebraucht wird
 
@@ -29,6 +30,9 @@ void flattenJson(const QJsonValue &value, const QString &prefix, QMap<QString, Q
 }
 
 void EvccJSON::ReadEvccJSON() {
+    // Fehlende oder ungültige WP-Daten nicht als 0 W interpretieren.
+    m_heatPumpPowerW = -1.0;
+    m_heatPumpEnergyKWh = -1.0;
     if (m_JSONevccData.isEmpty()) return;
 
     QJsonDocument doc = QJsonDocument::fromJson(m_JSONevccData.toUtf8());
@@ -125,6 +129,28 @@ void EvccJSON::ReadEvccJSON() {
         if (title == "DachN")  { m_PVDachNActualPower  = power; m_PVDachNErtrag  = energy; }
     }
 
+    // Wärmepumpe: Verbraucher anhand seines Titels suchen (unabhängig vom Array-Index).
+    const QJsonArray consumers = doc.object().value("consumers").toArray();
+    for (const QJsonValue &entry : consumers) {
+        const QJsonObject consumer = entry.toObject();
+        if (consumer.value("title").toString() != "Lambda WP")
+            continue;
+
+        const QJsonValue power = consumer.value("power");
+        if (power.isDouble()) {
+            const double watts = power.toDouble();
+            if (std::isfinite(watts) && watts >= 0.0)
+                m_heatPumpPowerW = watts;
+        }
+        const QJsonValue energy = consumer.value("energy");
+        if (energy.isDouble()) {
+            const double kWh = energy.toDouble();
+            if (std::isfinite(kWh) && kWh >= 0.0)
+                m_heatPumpEnergyKWh = kWh;
+        }
+        break;
+    }
+
     qDebug() << "Parsing erfolgreich abgeschlossen.";
 }
 
@@ -140,6 +166,9 @@ double          EvccJSON::getPVDachNErtrag(void)            {return m_PVDachNErt
 double          EvccJSON::getPVDachSErtrag(void)            {return m_PVDachSErtrag; }
 double          EvccJSON::getPVGaubeErtrag(void)            {return m_PVGaubeErtrag; }
 double          EvccJSON::getPVGarageErtrag(void)           {return m_PVGarageErtrag; }
+
+double          EvccJSON::getHeatPumpPowerW(void)          {return m_heatPumpPowerW; }
+double          EvccJSON::getHeatPumpEnergyKWh(void)       {return m_heatPumpEnergyKWh; }
 
 double          EvccJSON::getSmartMeterActualPower(void)    {return m_SmartMeterActualPower; }
 double          EvccJSON::getSmartMeterConsumption(void)    {return m_SmartMeterConsumption; }

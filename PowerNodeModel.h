@@ -146,6 +146,7 @@ Version 2.09 - Berechnung der Manual Current Werte im Drawer korrigiert (war imm
              - Entfernen des "üblen Tricks" für die Umstellung auf evcc anstelle SmartCharger -> fixed
              - evcc-Abfragen korrigiert -> NetworkManager nur noch einmalig im Konstruktor erzeugen und laufen lassen -> Stabilität!
 Version 2.10 - Adaption auf evcc >0.315.0 (smart statt PV und MinPV)
+Version 2.11 - Einbau der Leistungs- und Ernergiewerte der Wärmepumpe
 
 
 
@@ -154,7 +155,7 @@ Version 2.10 - Adaption auf evcc >0.315.0 (smart statt PV und MinPV)
 
 // program version for window title
 #define VERSIONMAJOR    "2"
-#define VERSIONMINOR    "10"
+#define VERSIONMINOR    "11"
 
 //#define DEMOMODE              // generate random power values for checking coloring and arrows
 
@@ -216,6 +217,10 @@ public:
 
     // home consumption properties - all home consumption values are updated in one call to "consumptionDataChanged"
     Q_PROPERTY(QString consumptionPower     MEMBER m_totPowerConsumption   NOTIFY consumptionDataChanged)
+    Q_PROPERTY(double heatPumpPowerW         READ heatPumpPowerW            NOTIFY consumptionDataChanged) // WP [W]
+    double heatPumpPowerW() const { return m_heatPumpPowerW; }
+    Q_PROPERTY(double heatPumpEnergyKWh READ heatPumpEnergyKWh NOTIFY consumptionDataChanged) // WP [kWh]
+    double heatPumpEnergyKWh() const { return m_heatPumpEnergyKWh; }
     Q_PROPERTY(QString homeColor            MEMBER m_homeColor             NOTIFY consumptionDataChanged)
 
     // shade properties
@@ -399,6 +404,8 @@ public:
 
 // consumption, home, Hausverbrauch
     int m_totalPowerConsumption = 0;        // Gesamtverbrauch [kW]
+    double m_heatPumpPowerW = -1.0;          // Elektrische WP-Leistung [W], -1 = kein gültiger Wert
+    double m_heatPumpEnergyKWh = -1.0;       // WP-Energie [kWh], -1 = kein gültiger Wert
     QString m_totPowerConsumption = 0;      // Gesamtverbrauch [kW]
     QString m_homeColor = VLIGHTGRAY;       // Farbe der Haus Box
     int m_homeBotRedH = 0;                  // anteilige Energie aus Netzbezug (roter Balken von oben wachsend)

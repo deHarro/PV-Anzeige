@@ -1,4 +1,5 @@
 #include <iostream>
+#include <algorithm>
 
 #include "PowerNodeModel.h"
 #include "Downloader.h"
@@ -808,6 +809,9 @@ void PowerNodeModel::wallboxHandling()
 // consumption handling ----------------------------------------------------------
 void PowerNodeModel::consumptionHandling(void)
 {
+    // WP-Leistung separat anzeigen; Gesamtverbrauch für Energieflüsse unverändert lassen.
+    m_heatPumpPowerW = (m_messageFlag & EVCCFlag) ? -1.0 : evcc.getHeatPumpPowerW();
+    m_heatPumpEnergyKWh = (m_messageFlag & EVCCFlag) ? -1.0 : evcc.getHeatPumpEnergyKWh();
 #if defined DEMOMODE
     m_totalPowerConsumption = rand() % 10000;
     //m_totalPowerConsumption = 0;
@@ -818,8 +822,15 @@ void PowerNodeModel::consumptionHandling(void)
 
     m_totalPowerConsumption = qAbs(m_totalPowerConsumption);  // Werte nur positiv anzeigen, Richtung kommt über die Farbe und die Pfeile
 
-    // Werte für Anzeige berechnen und als QString ausgeben
-    m_totPowerConsumption = QString().asprintf("%0.2f", (double)((double)(qAbs(m_totalPowerConsumption)/(double)1000))); // get rid of math in QML
+    // Hausverbrauch ohne Wärmepumpe [W]; nur den Anzeigewert korrigieren.
+    // Gesamtverbrauch bleibt für Energieflusspfeile und Farbflächen erhalten.
+    if (m_heatPumpPowerW >= 0.0) {
+        const double housePowerW = std::max(0.0, static_cast<double>(m_totalPowerConsumption) - m_heatPumpPowerW);
+        m_totPowerConsumption = QString().asprintf("%0.2f", housePowerW / 1000.0);
+    } else {
+        // Ohne WP-Messwert ist der reine Hausverbrauch nicht bestimmbar.
+        m_totPowerConsumption = QStringLiteral("\u2014");
+    }
 
 #endif
 

@@ -30,6 +30,10 @@ public:
     unsigned char getEVdisableDelay (void);
     unsigned char getEVenableDelay  (void);
 
+    // Elektrische Momentanleistung der Wärmepumpe [W], -1 = kein gültiger Wert
+    double getHeatPumpPowerW(void);
+    double getHeatPumpEnergyKWh(void);
+
     // nachfolgende Werte kamen vom SmartCharger (EDLD)
     double getSmartMeterActualPower (void);
     double getSmartMeterConsumption (void);
@@ -77,6 +81,8 @@ private:
     double m_PVGarageErtrag = 0.0;                  // Gesamtertrag Garage
     double m_PVGesamtErtrag = 0.0;                  // Gesamtertrag Anlage insgesamt
     double m_generatorPowerTotal = 0.0;             // Momentanwert Gesamt (alle Panels)
+    double m_heatPumpPowerW = -1.0;                 // Wärmepumpe [W], -1 = kein gültiger Wert
+    double m_heatPumpEnergyKWh = -1.0;              // Wärmepumpe [kWh], -1 = kein gültiger Wert
 
     // nachfolgende Werte kamen vom SmartCharger (EDLD)
     double  m_SmartMeterActualPower     = 0.0;      // aktuelle Leistung ins/vom Netz

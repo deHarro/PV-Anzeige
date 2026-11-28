@@ -21,11 +21,11 @@ Window {
     title: PowerNodeModel.windowTitle
     //    title: qsTr("PV-Anzeige")
 
-    property alias rectangle1: rectangle1
-    property alias rectangle4: rectangle4
-    property alias rectangle3: rectangle3
-    property alias rectangle2: rectangle2
-    property alias rectangle5: rectangle5
+    property alias rectangle1: boxWallbox
+    property alias rectangle4: boxGrid
+    property alias rectangle3: boxHouseBackground
+    property alias rectangle2: boxBattery
+    property alias rectangle5: boxPV
 
     property real coordHouseX: 157
     property real coordHouseY: 140
@@ -40,10 +40,15 @@ Window {
 
     property int controlHeight: 20
 
+    // Elektrische WP-Momentanleistung in W; -1 = noch kein Messwert verfügbar.
+    // Bis zur C++-Anbindung liefert nur das Designer-Dummymodell einen Wert.
+    property real heatPumpPowerW: typeof PowerNodeModel.heatPumpPowerW === "number"
+                                 ? PowerNodeModel.heatPumpPowerW : -1
+
 
     // Überlagerte Farben in der Haus-Box mit Texten und Bild
     Item {
-        id: root
+        id: boxHouse
         x: coordHouseX
         y: coordHouseY
         width: coordHouseW
@@ -71,7 +76,7 @@ Window {
 
         Rectangle {
             objectName: "House"
-            id: rectangle3
+            id: boxHouseBackground
             x: 0
             y: 0
             width: 90
@@ -143,7 +148,7 @@ Window {
                         width: 88
                         height: 33
                         color: "#ffffff"
-                        text: qsTr("Gesamt-verbrauch")
+                        text: qsTr("Haus-verbrauch")
                         font.pixelSize: captionTextSize
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
@@ -152,21 +157,14 @@ Window {
 
                     Image {
                         id: image1
-                        x: 2
-                        y: 99
-                        width: 86
-                        height: 83
+                        x: 20
+                        y: 105
+                        width: 50
+                        height: 48
+                        scale: 1.2
+
                         source: "Icons/Haus2_weiss_transparent.png"
                         fillMode: Image.PreserveAspectFit
-                    }
-
-                    Text {
-                        id: text36
-                        x: 29
-                        y: 198
-                        color: "#ffffff"
-                        text: qsTr("Zähler")
-                        font.pixelSize: 12
                     }
 
                     Text {
@@ -196,28 +194,94 @@ Window {
                         font.family: "Arial"
                     }
 
-                    Text {
-                        id: text37
-                        x: 8
-                        y: 214
-                        width: 74
-                        height: 14
-                        color: PowerNodeModel.EDLDfigures
-                        //                        color: "#ffffff"
-                        // eine Nachkommastelle, zentriert
-                        text: (PowerNodeModel.gridEnergyImport).toFixed(1)
-                        font.pixelSize: 12
-                        horizontalAlignment: Text.AlignHCenter
+                    // Wärmepumpe: elektrische Momentanleistung als Teil des Gesamtverbrauchs
+                    Item {
+                        id: heatPumpSection
+                        x: 0
+                        y: 150
+                        width: 90
+                        height: 120
+
+                        // Stilisierte Außeneinheit (native QML-Elemente, ohne Bildressource)
+                        Item {
+                            id: heatPumpIcon
+                            x: 18
+                            y: 22
+                            width: 54
+                            height: 40
+                            scale: 0.80
+
+                            Rectangle {
+                                x: 0; y: 0; width: 54; height: 35
+                                radius: 4
+                                color: "transparent"
+                                border.color: "white"
+                                border.width: 2
+                            }
+                            Rectangle {
+                                x: 6; y: 4; width: 27; height: 27
+                                radius: width / 2
+                                color: "transparent"
+                                border.color: "white"
+                                border.width: 1
+
+                                Rectangle {
+                                    x: 13; y: 11; width: 10; height: 4
+                                    radius: 2; color: "white"
+                                    transformOrigin: Item.Left
+                                    rotation: 0
+                                }
+                                Rectangle {
+                                    x: 13; y: 11; width: 10; height: 4
+                                    radius: 2; color: "white"
+                                    transformOrigin: Item.Left
+                                    rotation: 120
+                                }
+                                Rectangle {
+                                    x: 13; y: 11; width: 10; height: 4
+                                    radius: 2; color: "white"
+                                    transformOrigin: Item.Left
+                                    rotation: 240
+                                }
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: 5; height: 5; radius: 2.5
+                                    color: "white"
+                                }
+                            }
+                            Rectangle { x: 39; y: 9; width: 9; height: 2; color: "white" }
+                            Rectangle { x: 39; y: 16; width: 9; height: 2; color: "white" }
+                            Rectangle { x: 39; y: 23; width: 9; height: 2; color: "white" }
+                            Rectangle { x: 6; y: 35; width: 8; height: 4; radius: 1; color: "white" }
+                            Rectangle { x: 40; y: 35; width: 8; height: 4; radius: 1; color: "white" }
+                        }
+
+                        Text {
+                            id: heatPumpPowerText
+                            x: 7
+                            y: 65
+                            width: 77
+                            height: 26
+                            color: "#ffffff"
+                            text: isFinite(window.heatPumpPowerW) && window.heatPumpPowerW >= 0
+                                  ? (window.heatPumpPowerW / 1000).toFixed(2) : "—"
+                            font.pixelSize: 23
+                            font.family: "Arial"
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                        Text {
+                            id: heatPumpPowerUnit
+                            x: 1
+                            y: 96
+                            width: 88
+                            color: "#ffffff"
+                            text: qsTr("kW")
+                            font.pixelSize: 12
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                        }
                     }
 
-                    Text {
-                        id: text38
-                        x: 33
-                        y: 229
-                        color: "#ffffff"
-                        text: qsTr("kWh")
-                        font.pixelSize: 12
-                    }
                 }
 
             }
@@ -230,7 +294,7 @@ Window {
 
     Rectangle {
         objectName: "PV-Generators"
-        id: rectangle5
+        id: boxPV
         x: 42
         y: 25
         width: 320
@@ -470,13 +534,13 @@ Window {
             z: 1
             flat: true
             opacity: 0
-            onClicked: drawer1.open()
+            onClicked: drawerPVEnergy.open()
         }
 
         // Mit Mausklick die Ertragswerte einblenden
         Drawer {
-            id: drawer1
-            y: rectangle5.y - 12                // -- das muss zu window.height passen -> auf SonnenBox zentriert
+            id: drawerPVEnergy
+            y: boxPV.y - 12                // -- das muss zu window.height passen -> auf SonnenBox zentriert
             width: 0.66 * window.width
             height: 0.205 * window.height       // -- window.height -> und der Abstand zu den Markierungen passt
             dragMargin: 0       // 0.1 * window.width   // prevent drawer from being dragged
@@ -492,7 +556,7 @@ Window {
                     height: parent.height - 2
                     color: "#00ac00"            // LIMEGREEN
                 }
-                onClicked: drawer1.close()
+                onClicked: drawerPVEnergy.close()
             }
             // <pre> bewirkt, dass mehrere Leerzeichen nicht zu Einem zusammengefasst werden -> Formatierung der Zeilen
             Label {
@@ -520,7 +584,7 @@ Window {
 
     Rectangle {     // Wallbox
         objectName: "Wallbox"
-        id: rectangle1              // WallBox
+        id: boxWallbox              // WallBox
         x: 42
         y: 435
         width: 320
@@ -757,7 +821,7 @@ Window {
             visible: true
             onClicked: PowerNodeModel.switchEVIcons()
             opacity: 0
-        }   // \drawer1
+        }   // \drawerPVEnergy
         // \Drawer für Ertragswerte
 
 
@@ -781,14 +845,14 @@ Window {
                 z: 1
                 flat: true
                 opacity: 0
-                onClicked: drawer2.open()
+                onClicked: drawerChargeMode.open()
             }
 
             // Mit Mausklick die ChargeMode Alternativen einblenden
             Drawer {
-                id: drawer2
+                id: drawerChargeMode
                 x: 50
-                y: rectangle1.y - 12                // -- das muss zu window.height passen -> auf WallboxBox zentriert
+                y: boxWallbox.y - 12                // -- das muss zu window.height passen -> auf WallboxBox zentriert
                 width: 0.66 * window.width
                 height: 0.214 * window.height        // -- Höhe leicht erhöht für die zusätzlichen Buttons
                 dragMargin: 0       // 0.1 * window.width   // prevent drawer from being dragged
@@ -805,7 +869,7 @@ Window {
                         color: "#00ac00"            // LIMEGREEN
                     }
                     onHoveredChanged: PowerNodeModel.showChargeMode()   // Buttontext bei open drawer aktualisieren
-                    onClicked: drawer2.close()
+                    onClicked: drawerChargeMode.close()
                 }
 
                 // 1. OFF
@@ -917,7 +981,7 @@ Window {
                     font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                 }
-            }   // \drawer2
+            }   // \drawerChargeMode
         // \Drawer für Auswahl ChargeMode
 
         // Drawer 3 für Auswahl Manual ChargeCurrent und Phasenanzahl
@@ -940,13 +1004,13 @@ Window {
                 z: 1
                 flat: true
                 opacity: 0
-                onClicked: drawer3.open()
+                onClicked: drawerChargeCurrent.open()
             }
 
             // Mit Mausklick die ManualCurrent Alternativen einblenden
             Drawer {
-                id: drawer3
-                y: rectangle1.y - 12                // -- das muss zu window.height passen -> auf WallboxBox zentriert
+                id: drawerChargeCurrent
+                y: boxWallbox.y - 12                // -- das muss zu window.height passen -> auf WallboxBox zentriert
                 width: 0.66 * window.width
                 height: 0.205 * window.height       // -- window.height -> und der Abstand zu den Markierungen passt
                 dragMargin: 0       // 0.1 * window.width   // prevent drawer from being dragged
@@ -962,7 +1026,7 @@ Window {
                         height: parent.height - 2
                         color: "#00ac00"            // LIMEGREEN
                     }
-                    onClicked: drawer3.close()
+                    onClicked: drawerChargeCurrent.close()
                 }
 
         // Festlegung des Manual Charge Current in 3 Stufen (6, 12, 18 A), 2025-06-18 - in 4 Stufen (32 A -> 11 kW)
@@ -1101,7 +1165,7 @@ Window {
                         onClicked: { faktor = 3; PowerNodeModel.setChargerPhases(3);}
                     }
                 }
-            }   // \drawer3
+            }   // \drawerChargeCurrent
         // \Drawer für Auswahl Manual ChargeCurrent und Phasenanzahl
 
 //        Text {
@@ -1118,7 +1182,7 @@ Window {
 
     Rectangle {
         objectName: "Battery"
-        id: rectangle2              // Battery
+        id: boxBattery              // Battery
         x: 42
         y: 140
         width: 90
@@ -1297,13 +1361,13 @@ Window {
             z: 1
             flat: true
             opacity: 0
-            onClicked: drawer4.open()
+            onClicked: drawerBatterySettings.open()
         }
 
         // Mit Mausklick die Batterielade Alternativen einblenden
     Drawer {
-        id: drawer4
-        y: rectangle2.y - 12                // -- das muss zu window.height passen -> auf BatteryBox zentriert
+        id: drawerBatterySettings
+        y: boxBattery.y - 12                // -- das muss zu window.height passen -> auf BatteryBox zentriert
         width: 0.64 * window.width
         height: 0.525 * window.height       // -- window.height -> und der Abstand zu den Markierungen passt
         dragMargin: 0       // 0.1 * window.width   // prevent drawer from being dragged
@@ -1319,7 +1383,7 @@ Window {
                 height: parent.height - 2
                 color: "#00ac00"            // LIMEGREEN
             }
-            onClicked: drawer4.close()
+            onClicked: drawerBatterySettings.close()
         }
 
         Text {          // Überschrift
@@ -1403,7 +1467,7 @@ Window {
             Text {                  // Text für On/Off toggle switch
                 id: text300
                 x: 20
-                y: drawer4.height - 45
+                y: drawerBatterySettings.height - 45
                 width: 200
                 text: qsTr("Verhindere Entladung der Batterie im Quick-Modus")
                 color: "white"
@@ -1445,14 +1509,14 @@ Window {
                 onClicked: {PowerNodeModel.setBatDcControl(position);}
             }
         }
-    }   // \drawer4
+    }   // \drawerBatterySettings
 // \Drawer für Auswahl Manual ChargeCurrent und Phasenanzahl
     }   // \Batterie-Box
 
 
     Rectangle {
         objectName: "Grid"
-        id: rectangle4                      // Grid
+        id: boxGrid                      // Grid
         x: 272
         y: 140
         width: 90
@@ -1510,44 +1574,125 @@ Window {
         }
         Image {
             id: image2
-            x: 1
+            x: 8
             y: 98
-            width: 88
-            height: 85
+            width: 74
+            height: 73
             source: "Icons/Mast_vec_weiss_transparent.png"
             fillMode: Image.PreserveAspectFit
         }
 
-        Text {
-            id: text39
-            x: 13
-            y: 199
-            color: "#ffffff"
-            text: qsTr("Einspeisung")
-            font.pixelSize: 12
-        }
+        // Zählerstände für Netzbezug, Einspeisung und WP (je eine Nachkommastelle)
+        Item {
+            id: gridMeterSection
+            x: 0
+            y: 176
+            width: 90
+            height: 87
 
-        Text {
-            id: text40
-            x: 8
-            y: 214
-            width: 74
-            height: 14
-            color: PowerNodeModel.EDLDfigures
-            //            color: "#ffffff"
-            // eine Nachkommastelle, zentriert
-            text: (PowerNodeModel.gridEnergyExport).toFixed(1)
-            font.pixelSize: 12
-            horizontalAlignment: Text.AlignHCenter
-        }
+            Text {
+                id: gridMeterCaption
+                x: 2
+                y: 0
+                width: 86
+                color: "#ffffff"
+                text: qsTr("Zähler")
+                font.pixelSize: 12
+                horizontalAlignment: Text.AlignHCenter
+            }
+            // Einspeisung / Abgabe: Pfeil nach oben
+            Item {
+                id: gridExportArrow
+                x: 5
+                y: 17
+                width: 15
+                height: 15
+                rotation: 180
 
-        Text {
-            id: text41
-            x: 33
-            y: 229
-            color: "#ffffff"
-            text: qsTr("kWh")
-            font.pixelSize: 12
+                Rectangle { x: 6; y: 1; width: 3; height: 11; radius: 1; color: "white" }
+                Rectangle { x: 3.5; y: 5.5; width: 3; height: 8; radius: 1; color: "white"; rotation: -45 }
+                Rectangle { x: 8.5; y: 5.5; width: 3; height: 8; radius: 1; color: "white"; rotation: 45 }
+            }
+            Text {
+                id: gridExportValue
+                x: 22
+                y: 17
+                width: 60
+                height: 15
+                color: PowerNodeModel.EDLDfigures
+                text: PowerNodeModel.gridEnergyExport.toFixed(1)
+                font.pixelSize: 12
+                minimumPixelSize: 9
+                fontSizeMode: Text.HorizontalFit
+                horizontalAlignment: Text.AlignRight
+                verticalAlignment: Text.AlignVCenter
+            }
+            // Netzbezug: Pfeil nach unten
+            Item {
+                id: gridImportArrow
+                x: 5
+                y: 34
+                width: 15
+                height: 15
+                rotation: 0
+
+                Rectangle { x: 6; y: 1; width: 3; height: 11; radius: 1; color: "white" }
+                Rectangle { x: 3.5; y: 5.5; width: 3; height: 8; radius: 1; color: "white"; rotation: -45 }
+                Rectangle { x: 8.5; y: 5.5; width: 3; height: 8; radius: 1; color: "white"; rotation: 45 }
+            }
+            Text {
+                id: gridImportValue
+                x: 22
+                y: 34
+                width: 60
+                height: 15
+                color: PowerNodeModel.EDLDfigures
+                text: PowerNodeModel.gridEnergyImport.toFixed(1)
+                font.pixelSize: 12
+                minimumPixelSize: 9
+                fontSizeMode: Text.HorizontalFit
+                horizontalAlignment: Text.AlignRight
+                verticalAlignment: Text.AlignVCenter
+            }
+            // Energieverbrauch der Wärmepumpe
+            Text {
+                id: gridHeatPumpLabel
+                x: 5
+                y: 51
+                width: 20
+                height: 15
+                color: "#ffffff"
+                text: qsTr("WP")
+                font.pixelSize: 12
+                verticalAlignment: Text.AlignVCenter
+            }
+            Text {
+                id: gridHeatPumpEnergyValue
+                x: 26
+                y: 51
+                width: 56
+                height: 15
+                color: "#ffffff"
+                text: typeof PowerNodeModel.heatPumpEnergyKWh === "number"
+                      && isFinite(PowerNodeModel.heatPumpEnergyKWh)
+                      && PowerNodeModel.heatPumpEnergyKWh >= 0
+                      ? PowerNodeModel.heatPumpEnergyKWh.toFixed(1) : "—"
+                font.pixelSize: 12
+                minimumPixelSize: 9
+                fontSizeMode: Text.HorizontalFit
+                horizontalAlignment: Text.AlignRight
+                verticalAlignment: Text.AlignVCenter
+            }
+            Text {
+                id: gridMeterUnit
+                x: 2
+                y: 70
+                width: 86
+                color: "#ffffff"
+                text: qsTr("kWh")
+                font.pixelSize: 12
+                horizontalAlignment: Text.AlignHCenter
+            }
         }
 
         Text {
