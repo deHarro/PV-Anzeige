@@ -17,3 +17,6 @@ Generated/*
 build_wasm.bat
 wasm_build_wasm.bat
 wasm_run_webserver.bat
+
+# Lokale HA-Zugangsdaten niemals versionieren
+PVHA.ini

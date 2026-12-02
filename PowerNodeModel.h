@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QTimer>
+#include <QVariantMap>
 #include <QColor>
 #include <QMessageBox>
 #include <EvccJSON.h>
@@ -147,6 +148,8 @@ Version 2.09 - Berechnung der Manual Current Werte im Drawer korrigiert (war imm
              - evcc-Abfragen korrigiert -> NetworkManager nur noch einmalig im Konstruktor erzeugen und laufen lassen -> Stabilität!
 Version 2.10 - Adaption auf evcc >0.315.0 (smart statt PV und MinPV)
 Version 2.11 - Einbau der Leistungs- und Ernergiewerte der Wärmepumpe
+Version 2.12 - Ford Capri: SoC, Reichweite, Kilometerstand aus evcc /api/state; nur Anzeige.
+Version 2.13 - Ford-Daten aus HA als zweite Anzeigequelle; EV-Drawer mit Fahrzeugzustand und Datenalter.
 
 
 
@@ -155,7 +158,7 @@ Version 2.11 - Einbau der Leistungs- und Ernergiewerte der Wärmepumpe
 
 // program version for window title
 #define VERSIONMAJOR    "2"
-#define VERSIONMINOR    "11"
+#define VERSIONMINOR    "13"
 
 //#define DEMOMODE              // generate random power values for checking coloring and arrows
 
@@ -233,6 +236,18 @@ public:
     Q_PROPERTY(QString gridPower            MEMBER m_gridPowerAnzeige   NOTIFY gridDataChanged)           // current power from/to grid
     Q_PROPERTY(double gridEnergyImport      MEMBER m_gridEnergyImport   NOTIFY gridDataChanged)           // Verbrauchszähler [kWh]
     Q_PROPERTY(double gridEnergyExport      MEMBER m_gridEnergyExport   NOTIFY gridDataChanged)           // Einspeisezähler [kWh]
+
+    // Ford Capri (nur Anzeige, -1 = unbekannt)
+    Q_PROPERTY(double evSoc MEMBER m_evSoc NOTIFY chargingDataChanged)
+    Q_PROPERTY(double evRange MEMBER m_evRange NOTIFY chargingDataChanged)
+    Q_PROPERTY(double evOdometer MEMBER m_evOdometer NOTIFY chargingDataChanged)
+    Q_PROPERTY(QString evSource MEMBER m_evSource NOTIFY chargingDataChanged)
+    Q_PROPERTY(bool evSocStale MEMBER m_evSocStale NOTIFY chargingDataChanged)
+    Q_PROPERTY(bool evRangeStale MEMBER m_evRangeStale NOTIFY chargingDataChanged)
+    Q_PROPERTY(bool evOdometerStale MEMBER m_evOdometerStale NOTIFY chargingDataChanged)
+    Q_PROPERTY(QVariantMap evHaDetails MEMBER m_evHaDetails NOTIFY chargingDataChanged)
+    Q_PROPERTY(QString evHaTime MEMBER m_evHaTime NOTIFY chargingDataChanged)
+    Q_PROPERTY(bool evHaStale MEMBER m_evHaStale NOTIFY chargingDataChanged)
 
     // wallbox properties - all wallbox values are updated in one call to "chargingDataChanged"
     Q_PROPERTY(QString chargingPower        MEMBER m_charPower          NOTIFY chargingDataChanged)       // current power [kW]
@@ -422,6 +437,17 @@ public:
     QString m_charPower = 0;                // current power [kW]
     int m_chargedEnergy = 0;                // total energy [kWh]
     QString m_charEnergy = 0;               // total energy [kWh]
+    double m_evSoc = -1.0;
+    double m_evRange = -1.0;
+    double m_evOdometer = -1.0;
+    QString m_evSource = "Keine Daten";
+    bool m_evSocStale = true;
+    bool m_evRangeStale = true;
+    bool m_evOdometerStale = true;
+    QVariantMap m_evHaDetails;
+    QString m_evHaTime = "--";
+    bool m_evHaStale = true;
+    void updateCapriDisplay();
     int m_sessionEnergy = 0;                // last session energy [kWh]
     QString m_sessEnergy = 0;               // last session energy [kWh]
     int m_evalPoints = 0;                   // Evaluation Points (when to start charging)

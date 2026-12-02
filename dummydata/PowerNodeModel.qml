@@ -45,6 +45,19 @@ QtObject {
     property real gridEnergyExport: 100123.4
 
     // Wallbox / EVCC
+    property real evSoc: 68 // fiktiver Ford-SoC, nur Designer
+    property real evRange: 245
+    property real evOdometer: 8554
+    property string evSource: "evcc"
+    property bool evSocStale: false
+    property bool evRangeStale: false
+    property bool evOdometerStale: false
+    property bool evHaStale: false
+    property string evHaTime: "02.12. 15:30"
+    property var evHaDetails: ({"lock":"LOCKED", "doors":["CLOSED","CLOSED","CLOSED","CLOSED"],
+                               "locks":["LOCKED","LOCKED","LOCKED","LOCKED"], "windows":[0,0,0,0],
+                               "hood":"CLOSED", "tailgate":"CLOSED", "tailgateLock":"LOCKED", "ignition":"OFF", "warnings":0,
+                               "tires":[null,null,null,null]})
     property string activeDataProvider: "EVCC"
     property string chargeMode: "SURPLUS"
     property string usedPhases: "3P"
@@ -81,7 +94,12 @@ QtObject {
     // Lokale Dummy-Funktionen, ohne Hardware- oder Netzwerkzugriff
     function openVersionInfoMsg() { return "PV-Anzeige - Designer"; }
     function openPopUpMsg() {}
-    function switchEVIcons() {}
+    property bool useRealEVIcons: false
+    function switchEVIcons() {
+        useRealEVIcons = !useRealEVIcons;
+        wallboxCar = Qt.resolvedUrl(useRealEVIcons ? "../Icons/electric-car_real_steckt_transparent.png" : "../Icons/electric-car-icon_steckt_weiss_transparent.png");
+        wallboxScoot = Qt.resolvedUrl(useRealEVIcons ? "../Icons/electric-scooter_real_steckt_transparent.png" : "../Icons/electric-scooter_icon_steckt_weiss_transparent_rad.png");
+    }
     function showChargeMode() {}
     function showManualCurrent() {}
     function changeChargeMode(mode) { chargeMode = mode; }

@@ -60,6 +60,9 @@ public:
     int     getEVOutput(void);
     double  getEVActualPower(void);
     double  getEVSessionEnergy(void);
+    double  getEVSoc() const { return m_EVSoc; }
+    double  getEVRange() const { return m_EVRange; }
+    double  getEVOdometer() const { return m_EVOdometer; }
     QString getEVChargeMode(void);
     double   getEVTotalEnergy(void);
     int     getEVconfiguredPhases();
@@ -88,6 +91,11 @@ private:
     double  m_SmartMeterActualPower     = 0.0;      // aktuelle Leistung ins/vom Netz
     double  m_SmartMeterConsumption     = 0.0;      // gesamte aus dem Netz gezogene Energie
     double  m_SmartMeterSurplus         = 0.0;      // gesame ins Netz eingespeiste Energie
+
+    // Ford Capri: -1 bedeutet unbekannt, 0 ist ein gueltiger Messwert.
+    double m_EVSoc = -1.0;
+    double m_EVRange = -1.0;
+    double m_EVOdometer = -1.0;
 
     QString m_EVChargingMode;                       // Lademodus: Surplus, Quick, Manual, Off
     int     m_EVMaxPhases               = 0;        // Festlegung der maximal nutzbaren Anzahl Phasen aus SmartCharger Settings

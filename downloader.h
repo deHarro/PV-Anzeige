@@ -33,6 +33,9 @@ public:
     explicit Downloader(QObject *parent = nullptr);
 
     void doDownloadEVCCJSON(void);
+    void doDownloadHAData();
+    QJsonObject haData() const { return m_haData; }
+    bool haDataOnline() const { return m_haOnline; }
 
     // Die Steuer-Befehle (bleiben aktiv)
     void doSetChargeMode(void);
@@ -79,4 +82,12 @@ private:
     QString m_EvccIP;
     QString m_EvccPort;
     QString manualCurrentTmp;
+
+    // Separate, rein lesende HA-Verbindung (keine Ford- oder evcc-Aufrufe).
+    QString m_haUrl;
+    QString m_haToken;
+    QNetworkAccessManager *m_haManager = nullptr;
+    bool m_haPending = false;
+    bool m_haOnline = false;
+    QJsonObject m_haData;
 };

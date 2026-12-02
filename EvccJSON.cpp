@@ -33,6 +33,9 @@ void EvccJSON::ReadEvccJSON() {
     // Fehlende oder ungültige WP-Daten nicht als 0 W interpretieren.
     m_heatPumpPowerW = -1.0;
     m_heatPumpEnergyKWh = -1.0;
+    m_EVSoc = -1.0;
+    m_EVRange = -1.0;
+    m_EVOdometer = -1.0;
     if (m_JSONevccData.isEmpty()) return;
 
     QJsonDocument doc = QJsonDocument::fromJson(m_JSONevccData.toUtf8());
@@ -70,6 +73,30 @@ void EvccJSON::ReadEvccJSON() {
     m_EVconfiguredPhases = data.value(loadpoints + "phasesConfigured").toInt();
     m_EVdisableDelay     = data.value(loadpoints + "disableDelay").toInt();
     m_EVenableDelay      = data.value(loadpoints + "enableDelay").toInt();
+
+    // Nur Daten des API-faehigen Ford Capri am Ladepunkt uebernehmen.
+    // db:40 ist seine evcc-ID; nach Neuanlage des Fahrzeugs ggf. anpassen.
+    const QString capriId = QStringLiteral("db:40");
+    const QJsonObject capri = doc.object().value("vehicles").toObject().value(capriId).toObject();
+    const QJsonArray features = capri.value("features").toArray();
+    if (data.value(loadpoints + "vehicleName").toString() == capriId
+            && data.value(loadpoints + "connected").toBool()
+            && !capri.isEmpty() && !features.contains(QJsonValue(QStringLiteral("Offline")))) {
+        const double soc = data.value(loadpoints + "vehicleSoc").toDouble(-1.0);
+        const double range = data.value(loadpoints + "vehicleRange").toDouble(-1.0);
+        const double odometer = data.value(loadpoints + "vehicleOdometer").toDouble(-1.0);
+        // evcc kann vor der ersten API-Abfrage alle drei Werte mit 0 liefern.
+        // Ein echter SoC von 0 % bleibt bei plausiblen anderen Daten gueltig.
+        if (std::isfinite(soc) && soc >= 0.0 && soc <= 100.0
+                && (soc > 0.0 || odometer > 0.0 || range > 0.0)) {
+            m_EVSoc = soc;
+            if (std::isfinite(range) && range >= 0.0)
+                m_EVRange = range;
+            // Bei diesem bereits gefahrenen Fahrzeug bedeutet 0 km: unbekannt.
+            if (std::isfinite(odometer) && odometer > 0.0)
+                m_EVOdometer = odometer;
+        }
+    }
 
     // EVCC hat 3 Booleans die den Zustand der Kombination EV-Wallbox beschreiben:
     // connected, enabled, charging

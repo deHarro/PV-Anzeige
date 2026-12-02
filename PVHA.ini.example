@@ -1,0 +1,5 @@
+; In PVHA.ini umbenennen und nur lokal neben PVconfig.ini speichern.
+; HA-Admin-Token erforderlich fuer /api/template. Nicht in Git / ZIP / WASM aufnehmen.
+[HomeAssistant]
+url=http://192.168.1.90:8123
+token=

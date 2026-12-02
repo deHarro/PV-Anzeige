@@ -9,6 +9,8 @@
 
 #include <QSettings>
 #include <QFile>
+#include <QFileInfo>
+#include <QTimer>
 #include <QDir>
 #include <QDebug>
 
@@ -184,6 +186,79 @@ void Downloader::replyFinishedEVCCJSON(QNetworkReply *reply)
 }
 // \download JSON data from EVCC ----------------------------------
 
+// Nur HA-Zustaende lesen; kein Ford-Polling durch diese Abfrage.
+void Downloader::doDownloadHAData()
+{
+#ifdef Q_OS_WASM
+    // Kein HA-Token in ein Browser-/WASM-Paket einbetten.
+    return;
+#else
+    if (m_haPending || m_haUrl.isEmpty() || m_haToken.isEmpty()) return;
+    QUrl url(m_haUrl);
+    if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()
+            || (url.scheme() != "http" && url.scheme() != "https")) return;
+    url.setPath(QStringLiteral("/api/template"));
+    url.setQuery(QString());
+    url.setFragment(QString());
+    if (!m_haManager) m_haManager = new QNetworkAccessManager(this);
+    QNetworkRequest request(url);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setRawHeader("Authorization", QByteArray("Bearer ") + m_haToken.toUtf8());
+    static const QString tpl = QString::fromUtf8(R"HATPL(
+{% set ns = namespace(prefixes=[]) %}
+{% for e in integration_entities('fordconnect_query') %}
+  {% if e.startswith('sensor.fcq_') and e.endswith('_soc') %}
+    {% set ns.prefixes = ns.prefixes + [e[:-4]] %}
+  {% endif %}
+{% endfor %}
+{% set p = ns.prefixes[0] if ns.prefixes | length == 1 else 'sensor.fcq_unconfigured' %}
+{% set d = p ~ '_doorstatus' %}
+{% set l = p ~ '_doorlock' %}
+{% set w = p ~ '_windowposition' %}
+{% set t = p ~ '_tirepressure' %}
+{% set keys = ['frontLeft','frontRight','rearLeft','rearRight'] %}
+{% set n = namespace(doors=[],locks=[],windows=[],tires=[]) %}
+{% for k in keys %}
+  {% set n.doors = n.doors + [state_attr(d,k) if has_value(d) else none] %}
+  {% set n.locks = n.locks + [state_attr(l,k) if has_value(l) else none] %}
+  {% set r = state_attr(w,k) if has_value(w) else none %}
+  {% set bounds = r.get('doubleRange',{}) if r is mapping else {} %}
+  {% set lo = bounds.get('lowerBound') | float(none) %}
+  {% set hi = bounds.get('upperBound') | float(none) %}
+  {% set n.windows = n.windows + [none if lo is none or hi is none else (0 if lo == 0 and hi == 0 else 1 if 0 <= lo <= hi <= 100 else none)] %}
+  {% set n.tires = n.tires + [state_attr(t,k) if has_value(t) else none] %}
+{% endfor %}
+{{ {'matched': ns.prefixes | length == 1,
+    'soc': states(p ~ '_soc') | float(none),
+    'range': states(p ~ '_elveh') | float(none),
+    'odometer': states(p ~ '_odometer') | float(none),
+    'lock': states(l), 'doors': n.doors, 'locks': n.locks, 'windows': n.windows,
+    'tailgateLock': state_attr(l,'innerTailgate') if has_value(l) else none,
+    'hood': state_attr(d,'hood') if has_value(d) else none,
+    'tailgate': state_attr(d,'innerTailgate') if has_value(d) else none,
+    'ignition': states(p ~ '_ignitionstatus'),
+    'warnings': states(p ~ '_indicators') | int(none),
+    'tires': n.tires,
+    'lastUpdate': states(p ~ '_lastrefresh')} | to_json }}
+)HATPL");
+    const QJsonObject payload{{QStringLiteral("template"), tpl}};
+    m_haPending = true;
+    QNetworkReply *reply = m_haManager->post(request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+    QTimer::singleShot(10000, reply, [reply]() { if (!reply->isFinished()) reply->abort(); });
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        m_haPending = false;
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        m_haOnline = reply->error() == QNetworkReply::NoError && status == 200
+                && doc.isObject() && doc.object().value("matched").toBool();
+        if (m_haOnline) m_haData = doc.object();
+        else qWarning() << "HA Capri: Datenabruf fehlgeschlagen (HTTP" << status << ")";
+        reply->deleteLater();
+    });
+#endif
+}
+
 // get access parameter to reach the Raspberry Pi
 void Downloader::getRPiParameter()
 {
@@ -267,6 +342,15 @@ QFile file;
         // Error while loading file
         std::cerr << "Error: PVconfig.ini doesn't exist (at the given path)" << std::endl;
     }
+#ifndef Q_OS_WASM
+    // Separater lokaler Token, nicht in der verteilten PVconfig.ini / WASM.
+    const QString haFile = QFileInfo(file.fileName()).dir().filePath("PVHA.ini");
+    if (QFile::exists(haFile)) {
+        QSettings haSettings(haFile, QSettings::IniFormat);
+        m_haUrl = haSettings.value("HomeAssistant/url").toString().trimmed();
+        m_haToken = haSettings.value("HomeAssistant/token").toString().trimmed();
+    }
+#endif
 }
 // \get access parameter to reach the Raspberry Pi
 

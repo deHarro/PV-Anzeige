@@ -6,6 +6,7 @@
 #include <EvccJSON.h>
 #include <QFile>
 #include <QDir>
+#include <QDateTime>
 
 // BUILDDATE	wird automatisch erzeugt:
 // Build Datum der Form "Mar 9 2021" aus __DATE__ ummodeln in ISO Darstellung "2021-03-09"
@@ -62,6 +63,8 @@ PowerNodeModel::~PowerNodeModel() {
 void PowerNodeModel::onDataTimer() {
 
     static int timerCounter = 0;
+    // Lokaler HA-Cache einmal pro Minute, erster Abruf unmittelbar beim Start.
+    if (timerCounter % 120 == 0) downler.doDownloadHAData();
 
     if (timerCounter % 4 == 0) {
         getEvccJSONdata(); // API laden
@@ -79,6 +82,7 @@ void PowerNodeModel::onDataTimer() {
         batteryHandling();              // battery handling
         gridHandling();                 // grid handling
         wallboxHandling();              // wallbox handling
+        updateCapriDisplay();           // reine Anzeige, evcc bevorzugt, HA als Rueckfall
         arrowsHandling();               // arrows handling
         consumptionHandling();          // consumption handling
         shadeHandling();                // handle shades for home with fractional grid power and fractional battery power
@@ -154,6 +158,43 @@ void PowerNodeModel::getXMLdata(void)
 void PowerNodeModel::getJSONdata(void)
 {
     getEvccJSONdata();
+}
+
+// Ausschliesslich Anzeigedaten zusammenfuehren, keine Steuerwerte veraendern.
+void PowerNodeModel::updateCapriDisplay()
+{
+    const QJsonObject ha = downler.haData();
+    m_evHaDetails = ha.toVariantMap();
+    const QDateTime dt = QDateTime::fromString(ha.value("lastUpdate").toString(), Qt::ISODate);
+    const qint64 age = dt.isValid() ? dt.secsTo(QDateTime::currentDateTimeUtc()) : -1;
+    m_evHaStale = !downler.haDataOnline() || age < 0 || age > 3600;
+    m_evHaTime = dt.isValid() ? dt.toLocalTime().toString("dd.MM. HH:mm") : QStringLiteral("--");
+    const bool evccOnline = !(m_messageFlag & EVCCFlag);
+    const double es = evccOnline ? evcc.getEVSoc() : -1.0;
+    const double hs = ha.value("soc").toDouble(-1.0);
+    const double er = evccOnline ? evcc.getEVRange() : -1.0;
+    const double hr = ha.value("range").toDouble(-1.0);
+    const double eo = evccOnline ? evcc.getEVOdometer() : -1.0;
+    const double ho = ha.value("odometer").toDouble(-1.0);
+    // Evcc liefert den interpolierten SoC nur fuer den verbundenen db:40.
+    if (es >= 0.0 && es <= 100.0) {
+        m_evSoc = es;
+        m_evSource = QStringLiteral("evcc");
+        m_evSocStale = false;  // lokaler evcc-Wert; Ford-Messzeit nicht bekannt
+    } else if (hs >= 0.0 && hs <= 100.0) {
+        m_evSoc = hs;
+        m_evSource = m_evHaStale ? QStringLiteral("HA (letzter Stand)") : QStringLiteral("HA");
+        m_evSocStale = m_evHaStale;
+    } else {
+        m_evSocStale = true;
+        m_evSource = m_evSoc >= 0.0 ? QStringLiteral("Letzter Stand") : QStringLiteral("Keine Daten");
+    }
+    m_evRangeStale = true;
+    m_evOdometerStale = true;
+    if (er >= 0.0) { m_evRange = er; m_evRangeStale = false; }
+    else if (hr >= 0.0) { m_evRange = hr; m_evRangeStale = m_evHaStale; }
+    if (eo > 0.0) { m_evOdometer = eo; m_evOdometerStale = false; }
+    else if (ho > 0.0) { m_evOdometer = ho; m_evOdometerStale = m_evHaStale; }
 }
 
 void PowerNodeModel::getEvccJSONdata(void)

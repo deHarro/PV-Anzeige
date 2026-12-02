@@ -2,6 +2,10 @@ import QtQuick 2.15
 import QtQuick.Window 2.15
 import QtQuick.Controls 2.15
 
+//import QtQuick
+//import QtQuick.Window
+//import QtQuick.Controls
+
 import QtGraphicalEffects 1.0                   // use this line when working with Qt 5
 //  import Qt5Compat.GraphicalEffects               // use this line when working with Qt 6
 
@@ -45,6 +49,19 @@ Window {
     property real heatPumpPowerW: typeof PowerNodeModel.heatPumpPowerW === "number"
                                  ? PowerNodeModel.heatPumpPowerW : -1
 
+
+    // Ford-Fahrzeugdaten aus evcc /api/state.
+    // -1 steht fuer unbekannt, 0 ist ein gueltiger SoC.
+    property real evSoc: typeof PowerNodeModel.evSoc === "number" ? PowerNodeModel.evSoc : -1
+    property bool evSocValid: isFinite(evSoc) && evSoc >= 0 && evSoc <= 100
+    property string evSocText: evSocValid ? Math.round(evSoc) + " %" : "-- %"
+    property real evRange: PowerNodeModel.evRange
+    property real evOdometer: PowerNodeModel.evOdometer
+    function formatEVkm(value) {
+        return isFinite(value) && value >= 0
+                ? Number(value).toLocaleString(Qt.locale("de_DE"), "f", 0) + " km"
+                : "-- km"
+    }
 
     // Überlagerte Farben in der Haus-Box mit Texten und Bild
     Item {
@@ -699,6 +716,35 @@ Window {
             mirror: true
         }
 
+        // SoC-Strasse unter der Karosserie (ohne Stecker); Position je nach Bilddatei.
+        // Die Angaben beziehen sich auf die gespiegelte Darstellung in image5.
+        Item {
+            id: evSocOverlay
+            x: image5.x
+            y: image5.y
+            width: image5.width
+            height: image5.height
+            property string carSource: image5.source.toString()
+            property bool realCar: carSource.indexOf("_real_") !== -1
+            property bool unplugged: carSource.indexOf("_steckt_") === -1
+            property real bodyCenterX: realCar ? 42 : (unplugged ? 48 : 40)
+
+            // Ladezustand als duenne zweifarbige Strasse unter dem Fahrzeug.
+            Rectangle {
+                id: evSocRoad
+                width: evSocOverlay.realCar ? 82 : 59
+                height: 3
+                x: Math.round(evSocOverlay.bodyCenterX - width / 2)
+                y: 45
+                color: "#a0a0a0"
+                Rectangle {
+                    width: parent.width * (window.evSocValid ? window.evSoc / 100 : 0)
+                    height: parent.height
+                    color: PowerNodeModel.evSocStale ? "#8abf8d" : "#00ff21"
+                }
+            }
+        }
+
         Image {
             id: image4
             x: 8
@@ -1180,6 +1226,397 @@ Window {
 //        }
     }   // \Rectangle Wallbox
 
+    // Drawer 5: Ford-Fahrzeugdetails. Trigger unter dem Fahrzeug, nicht neben
+    // dem Trigger fuer den Lademodus. Relative Randposition wie rechts (24/42).
+    Rectangle {
+        id: evDetailsHint
+        width: 10
+        height: width
+        radius: width / 2
+        color: "#d4d4d4"
+        x: Math.round(boxWallbox.x + image5.x + 43 - width / 2)
+        y: Math.round(boxWallbox.y + boxWallbox.height
+                      + (window.height - boxWallbox.y - boxWallbox.height) * 24 / 42
+                      - height / 2)
+    }
+
+    // Qt 5.15.2: Kreispruefung ohne versionierte containmentMask-Eigenschaft.
+    MouseArea {
+        id: evDetailsTrigger
+        width: 50
+        height: width
+        anchors.centerIn: evDetailsHint
+        z: 1
+
+        function insideCircle(x, y) {
+            var dx = x - width / 2
+            var dy = y - height / 2
+            return dx * dx + dy * dy <= width * width / 4
+        }
+
+        onPressed: {
+            // Klicks in den Ecken des Quadrats an darunterliegende Items geben.
+            if (!insideCircle(mouse.x, mouse.y))
+                mouse.accepted = false
+        }
+        onClicked: {
+            if (insideCircle(mouse.x, mouse.y))
+                drawerEVDetails.open()
+        }
+    }
+
+    // Nur ausserhalb des Triggerkreises schliessen, ohne beim Schliessen
+    // versehentlich einen darunter liegenden Wallbox-Button auszuloesen.
+    function closeEVDetailsOutsideTrigger(item, x, y) {
+        var p = item.mapToItem(evDetailsTrigger, x, y)
+        var dx = p.x - evDetailsTrigger.width / 2
+        var dy = p.y - evDetailsTrigger.height / 2
+        if (dx * dx + dy * dy > evDetailsTrigger.width * evDetailsTrigger.width / 4)
+            drawerEVDetails.close()
+    }
+
+    MouseArea {
+        id: evDetailsOutsideClick
+        anchors.fill: parent
+        z: 100
+        visible: drawerEVDetails.opened
+        enabled: visible
+        onClicked: window.closeEVDetailsOutsideTrigger(evDetailsOutsideClick, mouse.x, mouse.y)
+    }
+
+    Drawer {
+        id: drawerEVDetails
+        // Feste Koordinaten im Fenster, unabhaengig vom Zustand anderer Drawer.
+        // Unterkante wie beim Lademodus-Drawer (boxWallbox.y - 12 + 0.214 * Fensterhoehe).
+        parent: window.contentItem
+        y: Math.max(0, boxWallbox.y - 12 + 0.214 * window.height - height)
+        width: 0.66 * window.width
+        height: 450
+        edge: Qt.RightEdge
+        dragMargin: 0
+        interactive: true
+        modal: false
+        dim: false
+        closePolicy: Popup.NoAutoClose
+        padding: 0
+
+        background: Rectangle {
+            color: "#eeeeee"
+            border.color: "#d4d4d4"
+            border.width: 1
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1
+                color: "#1675bc"
+            }
+        }
+
+        // SoC bevorzugt aus evcc, Fahrzeugzustand aus dem lokalen HA-Cache.
+        Column {
+            id: evDetailsColumn
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 7
+            property var details: PowerNodeModel.evHaDetails || ({})
+            property bool stale: PowerNodeModel.evHaStale
+            property color good: "#00ff21"
+            property color bad: "#ff746d"
+            property color unknown: "#b3c5d3"
+            property color old: "#ffd36a"
+
+            function element(list, i) {
+                return list && i < list.length ? list[i] : null
+            }
+            function statusColor(value, ok, wrong) {
+                if (value !== ok && wrong.indexOf(value) < 0) return unknown
+                if (stale) return old
+                return value === ok ? good : bad
+            }
+            function openingColor(value) {
+                return statusColor(value, "CLOSED", ["OPEN", "AJAR"])
+            }
+            function windowColor(value) {
+                return statusColor(value, 0, [1])
+            }
+            function allEqual(list, expected) {
+                if (!list || list.length !== 4) return false
+                for (var i = 0; i < 4; ++i)
+                    if (list[i] !== expected) return false
+                return true
+            }
+            function lockText() {
+                if (details.lock === "LOCKED" && allEqual(details.locks, "LOCKED") && details.tailgateLock === "LOCKED")
+                    return "Fahrzeug verriegelt"
+                if (details.lock === "UNLOCKED" || details.tailgateLock === "UNLOCKED" || (details.locks && details.locks.indexOf("UNLOCKED") >= 0))
+                    return "Nicht vollständig verriegelt"
+                return "Verriegelung unbekannt"
+            }
+            function openingsText() {
+                var d = details.doors, w = details.windows
+                if (allEqual(d, "CLOSED") && allEqual(w, 0) && details.hood === "CLOSED" && details.tailgate === "CLOSED")
+                    return "Türen, Fenster und Hauben zu"
+                if ((d && (d.indexOf("OPEN") >= 0 || d.indexOf("AJAR") >= 0)) || (w && w.indexOf(1) >= 0)
+                        || details.hood === "OPEN" || details.hood === "AJAR" || details.tailgate === "OPEN" || details.tailgate === "AJAR")
+                    return "Tür, Fenster oder Haube offen"
+                return "Öffnungszustand unbekannt"
+            }
+            function tireText(i) {
+                var v = element(details.tires, i)
+                // Einheit muss von HA stammen; keine implizite Umrechnung.
+                return typeof v === "string" && v.indexOf("bar") >= 0 ? v : ""
+            }
+            Text {
+                text: "Ford Capri"
+                color: "white"
+                font.pixelSize: 16
+                font.bold: true
+            }
+            Item {
+                width: parent.width
+                height: 36
+                Text {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: window.evSocText
+                    color: PowerNodeModel.evSocStale ? evDetailsColumn.old : "white"
+                    font.pixelSize: 30
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: window.formatEVkm(window.evRange)
+                    color: PowerNodeModel.evRangeStale ? evDetailsColumn.old : "white"
+                    font.pixelSize: 30
+                    horizontalAlignment: Text.AlignRight
+                }
+            }
+            Rectangle {
+                width: parent.width
+                height: 4
+                color: "#a0a0a0"
+                Rectangle {
+                    height: parent.height
+                    width: parent.width * (window.evSocValid ? window.evSoc / 100 : 0)
+                    color: PowerNodeModel.evSocStale ? "#8abf8d" : "#00ff21"
+                }
+            }
+            Text {
+                text: "Kilometerstand: " + window.formatEVkm(window.evOdometer)
+                color: PowerNodeModel.evOdometerStale ? evDetailsColumn.old : "white"
+                font.pixelSize: 12
+            }
+            Rectangle { width: parent.width; height: 1; color: "#6699c4" }
+            // Draufsicht: schlankere Karosserie, Fahrtrichtung nach oben.
+            // Karosserie und Scheiben sind Vektorkonturen, die Statusmarker
+            // bleiben eigenstaendige, dynamisch gebundene QML-Elemente.
+            Item {
+                id: carDiagram
+                width: parent.width
+                height: 184
+                Item {
+                    id: carTopView
+                    width: 82; height: 178
+                    anchors.centerIn: parent
+                    Repeater {
+                        model: 4
+                        Rectangle {
+                            x: index % 2 === 0 ? 0 : 70
+                            y: index < 2 ? 26 : 127
+                            width: 12; height: 30; radius: 4
+                            color: "#263646"
+                        }
+                    }
+                    Canvas {
+                        anchors.fill: parent
+                        onPaint: {
+                            var c = getContext("2d")
+                            c.clearRect(0, 0, width, height)
+                            c.lineJoin = "round"
+                            // Kontur: gerundete Front, Schulterlinie, schmaleres Heck.
+                            c.beginPath()
+                            c.moveTo(41, 2)
+                            c.bezierCurveTo(22, 2, 12, 8, 10, 23)
+                            c.bezierCurveTo(8, 35, 7, 48, 7, 68)
+                            c.lineTo(7, 119)
+                            c.bezierCurveTo(7, 145, 10, 162, 18, 170)
+                            c.bezierCurveTo(27, 178, 55, 178, 64, 170)
+                            c.bezierCurveTo(72, 162, 75, 145, 75, 119)
+                            c.lineTo(75, 68)
+                            c.bezierCurveTo(75, 48, 74, 35, 72, 23)
+                            c.bezierCurveTo(70, 8, 60, 2, 41, 2)
+                            c.closePath()
+                            c.fillStyle = "#dbe4eb"; c.fill()
+                            c.strokeStyle = "#ffffff"; c.lineWidth = 1.4; c.stroke()
+                            // Haubenfugen und Schulterlinien.
+                            c.strokeStyle = "#a9bdcb"; c.lineWidth = 1
+                            c.beginPath(); c.moveTo(15, 33)
+                            c.quadraticCurveTo(41, 23, 67, 33); c.stroke()
+                            c.beginPath(); c.moveTo(15, 59); c.lineTo(15, 122)
+                            c.moveTo(67, 59); c.lineTo(67, 122); c.stroke()
+                            // Windschutzscheibe: breite, leicht gebogene Kontur.
+                            c.beginPath(); c.moveTo(17, 40)
+                            c.quadraticCurveTo(41, 28, 65, 40)
+                            c.lineTo(58, 60); c.lineTo(24, 60); c.closePath()
+                            c.fillStyle = "#36536a"; c.fill()
+                            // Dach.
+                            c.beginPath(); c.moveTo(25, 65); c.lineTo(57, 65)
+                            c.quadraticCurveTo(60, 65, 60, 70)
+                            c.lineTo(60, 117); c.quadraticCurveTo(60, 121, 55, 121)
+                            c.lineTo(27, 121); c.quadraticCurveTo(22, 121, 22, 117)
+                            c.lineTo(22, 70); c.quadraticCurveTo(22, 65, 25, 65)
+                            c.closePath(); c.fillStyle = "#c1d3df"; c.fill()
+                            // Heckscheibe: schmaler, laenger und zum Heck verjuengt.
+                            c.beginPath(); c.moveTo(21, 126); c.lineTo(61, 126)
+                            c.lineTo(57, 151); c.quadraticCurveTo(41, 157, 25, 151)
+                            c.closePath(); c.fillStyle = "#36536a"; c.fill()
+                            // Dezente Heckklappenfuge.
+                            c.beginPath(); c.moveTo(18, 160)
+                            c.quadraticCurveTo(41, 166, 64, 160)
+                            c.strokeStyle = "#a9bdcb"; c.stroke()
+                        }
+                    }
+                    Rectangle { x: 25; y: 12; width: 32; height: 4; radius: 2; color: evDetailsColumn.openingColor(evDetailsColumn.details.hood) }
+                    Rectangle { x: 25; y: 167; width: 32; height: 4; radius: 2; color: evDetailsColumn.openingColor(evDetailsColumn.details.tailgate) }
+                    Repeater {
+                        model: 4
+                        Item {
+                            x: index % 2 === 0 ? 9 : 61
+                            y: index < 2 ? 65 : 94
+                            width: 12; height: 25
+                            Rectangle {
+                                x: index % 2 === 0 ? 0 : 7
+                                width: 5; height: parent.height; radius: 2
+                                color: evDetailsColumn.openingColor(evDetailsColumn.element(evDetailsColumn.details.doors, index))
+                            }
+                            Rectangle {
+                                x: index % 2 === 0 ? 7 : 0
+                                width: 5; height: parent.height; radius: 2
+                                color: evDetailsColumn.windowColor(evDetailsColumn.element(evDetailsColumn.details.windows, index))
+                            }
+                        }
+                    }
+                }
+                Repeater {
+                    model: 4
+                    Item {
+                        width: (carDiagram.width - carTopView.width) / 2
+                        height: 17
+                        x: index % 2 === 0 ? 0 : carDiagram.width - width
+                        y: carTopView.y + (index < 2 ? 77.5 : 106.5) - height / 2
+                        Text {
+                            id: wheelLabel
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: index % 2 === 0 ? 0 : parent.width - width
+                            text: ["VL", "VR", "HL", "HR"][index]
+                                  + (evDetailsColumn.tireText(index) ? "  " + evDetailsColumn.tireText(index) : "")
+                            font.pixelSize: 12
+                            color: "white"
+                        }
+                        Rectangle {
+                            x: index % 2 === 0 ? wheelLabel.width + 4 : 0
+                            width: Math.max(0, parent.width - wheelLabel.width - 4)
+                            height: 1
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: evDetailsColumn.openingColor(evDetailsColumn.element(evDetailsColumn.details.doors, index))
+                        }
+                    }
+                }
+            }
+            // Statussymbole als Vektorgrafik, ohne Abhaengigkeit von Symbolfonts.
+            // stateCode: 0 = unbekannt, 1 = OK, 2 = Warnung; alte Daten mit Uhr.
+            Repeater {
+                model: 3
+                Item {
+                    id: statusRow
+                    width: evDetailsColumn.width
+                    height: 16
+                    property string statusText: index === 0 ? evDetailsColumn.lockText()
+                                                : index === 1 ? evDetailsColumn.openingsText()
+                                                : (typeof evDetailsColumn.details.warnings === "number" && evDetailsColumn.details.warnings >= 0
+                                                   ? (evDetailsColumn.details.warnings === 0 ? "Keine Warnmeldungen" : "Warnmeldungen: " + evDetailsColumn.details.warnings)
+                                                   : "Warnmeldungen unbekannt")
+                    property int stateCode: index === 0 ? (statusText === "Fahrzeug verriegelt" ? 1 : statusText === "Nicht vollständig verriegelt" ? 2 : 0)
+                                            : index === 1 ? (statusText === "Türen, Fenster und Hauben zu" ? 1 : statusText === "Tür, Fenster oder Haube offen" ? 2 : 0)
+                                            : (typeof evDetailsColumn.details.warnings === "number" && evDetailsColumn.details.warnings >= 0 ? (evDetailsColumn.details.warnings === 0 ? 1 : 2) : 0)
+                    property bool outdated: stateCode !== 0 && evDetailsColumn.stale
+                    Canvas {
+                        id: statusIcon
+                        width: 16; height: 16
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        property string kind: statusRow.stateCode === 0 ? "unknown"
+                                              : statusRow.outdated ? "clock"
+                                              : statusRow.stateCode === 2 ? "cross"
+                                              : index === 0 ? "lock" : "check"
+                        property color ink: statusRow.stateCode === 0 ? evDetailsColumn.unknown
+                                            : statusRow.outdated ? evDetailsColumn.old
+                                            : statusRow.stateCode === 2 ? evDetailsColumn.bad : evDetailsColumn.good
+                        onKindChanged: requestPaint()
+                        onInkChanged: requestPaint()
+                        onPaint: {
+                            var c = getContext("2d")
+                            c.clearRect(0, 0, width, height)
+                            c.strokeStyle = ink; c.fillStyle = ink
+                            c.lineWidth = 1.5; c.lineCap = "round"; c.lineJoin = "round"
+                            if (kind === "lock") {
+                                c.beginPath(); c.arc(8, 6, 3.2, Math.PI, 2 * Math.PI, false); c.stroke()
+                                c.strokeRect(3.5, 6, 9, 7.5)
+                                c.beginPath(); c.moveTo(8, 9); c.lineTo(8, 11); c.stroke()
+                            } else {
+                                c.beginPath(); c.arc(8, 8, 6.3, 0, 2 * Math.PI, false); c.stroke()
+                                c.beginPath()
+                                if (kind === "check") {
+                                    c.moveTo(4.5, 8); c.lineTo(7, 10.5); c.lineTo(11.5, 5.5)
+                                } else if (kind === "cross") {
+                                    c.moveTo(5, 5); c.lineTo(11, 11); c.moveTo(11, 5); c.lineTo(5, 11)
+                                } else if (kind === "clock") {
+                                    c.moveTo(8, 4); c.lineTo(8, 8); c.lineTo(11, 9.5)
+                                } else {
+                                    c.moveTo(6, 5.7); c.quadraticCurveTo(8, 3.5, 10, 5.7)
+                                    c.quadraticCurveTo(11, 7, 8, 8.5); c.lineTo(8, 9.5)
+                                    c.moveTo(8, 11.6); c.lineTo(8, 11.8)
+                                }
+                                c.stroke()
+                            }
+                        }
+                    }
+                    Text {
+                        anchors.left: statusIcon.right
+                        anchors.leftMargin: 5
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: (statusRow.outdated && index === 0 ? "Zuletzt: " : "") + statusRow.statusText
+                        color: statusRow.stateCode === 0 ? evDetailsColumn.unknown
+                               : statusRow.outdated ? evDetailsColumn.old
+                               : statusRow.stateCode === 2 ? evDetailsColumn.bad : "white"
+                        font.pixelSize: 12
+                        font.bold: index === 0
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+            Rectangle { width: parent.width; height: 1; color: "#6699c4" }
+            Text {
+                text: "HA-Daten: " + PowerNodeModel.evHaTime + (evDetailsColumn.stale && PowerNodeModel.evHaTime !== "--" ? " (alt)" : "")
+                color: evDetailsColumn.stale ? evDetailsColumn.old : "white"
+                font.pixelSize: 12
+            }
+            Text {
+                text: "SoC: " + PowerNodeModel.evSource + " | Zustand: HA"
+                color: "#d1e5f5"; font.pixelSize: 11
+                width: parent.width; elide: Text.ElideRight
+            }
+        }
+
+        // Der Drawer ist reine Anzeige: auch Klicks auf die Texte schliessen.
+        MouseArea {
+            id: evDetailsInsideClick
+            anchors.fill: parent
+            z: 10
+            onClicked: window.closeEVDetailsOutsideTrigger(evDetailsInsideClick, mouse.x, mouse.y)
+        }
+    }
+
     Rectangle {
         objectName: "Battery"
         id: boxBattery              // Battery
@@ -1527,7 +1964,7 @@ Window {
         //        color: "firebrick"        // Dunkelrot
         radius: 15
         border.width: 0
-        
+
         Text {
             id: text4
             x: 1
@@ -1543,8 +1980,8 @@ Window {
             wrapMode: Text.WordWrap
             font.bold: true
         }
-        
-        
+
+
         Text {
             id: text10
             x: 36
