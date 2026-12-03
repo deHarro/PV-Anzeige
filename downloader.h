@@ -5,6 +5,7 @@
 #include <QNetworkReply>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QElapsedTimer>
 
 extern quint8 m_messageFlag;
 
@@ -42,7 +43,13 @@ public:
     void doSetAlwaysCharge(QString state);
 
     void doSetManualCurrent(void);
-    void doSetChargerPhases(void);
+    void doDownloadHAControl();
+    void sendHAControl(const QString &command, const QString &value);
+    bool haControlAllowed() const;
+    int haPhaseSelection() const;
+    bool haAutoEnabled() const;
+    double haMaxCurrent() const;
+    QString haControlStatus() const;
     void doSetBatDcControl(bool);
     void doSetBufferSoc(int);
     void doSetPrioritySoc(int);
@@ -90,4 +97,13 @@ private:
     bool m_haPending = false;
     bool m_haOnline = false;
     QJsonObject m_haData;
+    QNetworkAccessManager *m_haControlManager = nullptr;
+    bool m_haControlPending = false;
+    bool m_haCommandPending = false;
+    bool m_haControlOnline = false;
+    int m_haControlGeneration = 0;
+    QElapsedTimer m_haControlAge;
+    QJsonObject m_haControl;
+    QString m_haCommandError;
+    bool haControlFresh() const;
 };

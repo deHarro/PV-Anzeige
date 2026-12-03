@@ -65,6 +65,8 @@ void PowerNodeModel::onDataTimer() {
     static int timerCounter = 0;
     // Lokaler HA-Cache einmal pro Minute, erster Abruf unmittelbar beim Start.
     if (timerCounter % 120 == 0) downler.doDownloadHAData();
+    if (timerCounter % 4 == 0) downler.doDownloadHAControl();
+    emit haControlChanged();
 
     if (timerCounter % 4 == 0) {
         getEvccJSONdata(); // API laden
@@ -583,38 +585,28 @@ QString PowerNodeModel::chargeModeButtonTxt()
 // setting ChargeMode handling
 void PowerNodeModel::switchChargeMode(QString value)
 {
-    if (value == "OFF") {
-        m_setChargeModeString = "off";
-        downler.doSetAlwaysCharge("off");     // Immer sicherheitshalber auf off setzen
-    }
-    else if (value == "QUICK") {
-        m_setChargeModeString = "now";
-        downler.doSetAlwaysCharge("off");     // Immer sicherheitshalber auf off setzen
-    }
-    else if (value == "SURPLUS") {
-        m_setChargeModeString = "smart";
-        downler.doSetAlwaysCharge("off");     // Reines Überschussladen verlangt alwaysCharge = off!
-    }
-    else {
-        m_setChargeModeString = "smart";
-        downler.doSetAlwaysCharge("off");     // Default
-    }
-
+    if (!downler.haControlAllowed()) return;
+    if (value == "OFF") m_setChargeModeString = "off";
+    else if (value == "QUICK") m_setChargeModeString = "now";
+    else if (value == "SURPLUS") m_setChargeModeString = "pv";
+    else return;
     downler.doSetChargeMode();
-    emit chargingDataChanged();               // refresh GUI
+    emit haControlChanged();
 }
 
 void PowerNodeModel::changeAlwaysCharge(QString state)
 {
     // Hier kannst du direkt die Downloader-Methode ansprechen
+    if (!downler.haControlAllowed()) return;
     downler.doSetAlwaysCharge(state);
+    emit haControlChanged();
     emit chargingDataChanged();                         // refresh GUI
 }
 // --- das ist der neue Code für evcc >= 0.316.0
 
 void PowerNodeModel::changeChargeMode(QString value)
 {
-    m_EVChargingMode = value;
+    if (!downler.haControlAllowed()) return;
     switchChargeMode(value);
     showChargeMode();
     emit chargingDataChanged();                         // refresh GUI
@@ -637,15 +629,21 @@ void PowerNodeModel::switchManualCurrent()
 }
 void PowerNodeModel::setManualCurrent(int number)
 {
-    m_EVManualCurrent = number;
-    switchManualCurrent();
+    if (!downler.haControlAllowed()) return;
+    m_ManualSetCurrent = number;
+    downler.doSetManualCurrent();
+    emit haControlChanged();
 }
 // \setting Manual Current handling
 
 // show manual current handling
 void PowerNodeModel::showManualCurrent()
 {
-    m_EVManualCurrentS = QString::number(m_EVManualCurrent / 1000 / 1000 * 230 * (m_EVconfiguredPhases )) + " kW max.";   // Leistung berechnen (Strom[mA] * Spannung[V] / 1000) ergibt [kW])
+    const double current = downler.haMaxCurrent();
+    if (current >= 0) m_EVManualCurrent = current * 1000;
+    m_EVManualCurrentS = current >= 0 && (m_EVconfiguredPhases == 1 || m_EVconfiguredPhases == 3)
+            ? QString::number(current * 230.0 / 1000 * m_EVconfiguredPhases, 'f', 2) + " kW max."
+            : QStringLiteral("-- kW max.");   // Leistung berechnen (Strom[mA] * Spannung[V] / 1000) ergibt [kW])
     emit chargingDataChanged();                         // refresh GUI
 }
 // \show manual current handling
@@ -662,12 +660,9 @@ void PowerNodeModel::showUsedPhases()                   // zeigt die Rückmeldun
 // setting Charging Phases handling
 void PowerNodeModel::setChargerPhases(int number)
 {
-    m_ChargerPhases = number;
-//    setChargerPhases(m_ChargerPhases);
-    downler.doSetChargerPhases();
-    m_EVconfiguredPhases = number;                      // damit die Checkmark direkt beim Click wechselt (kann temporär wieder zurück springen)
-    showManualPhases();
-    emit chargingDataChanged();                         // refresh GUI
+    if (!downler.haControlAllowed() || (number != 0 && number != 1 && number != 3)) return;
+    downler.sendHAControl("phases", QString::number(number));
+    emit haControlChanged();                         // refresh GUI
 }
 // \setting Charging Phases handling
 

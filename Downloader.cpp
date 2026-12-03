@@ -13,6 +13,7 @@
 #include <QTimer>
 #include <QDir>
 #include <QDebug>
+#include <QDateTime>
 
 // globally defined in main.cpp
 extern QString m_setChargeModeString;
@@ -106,14 +107,12 @@ void Downloader::sendParamToEvcc(QString param)
 
 void Downloader::doSetChargeMode(void)
 {
-    QString parameter = "loadpoints/1/mode/" + m_setChargeModeString;
-    sendParamToEvcc(parameter);
+    sendHAControl("mode", m_setChargeModeString);
 }
 
 void Downloader::doSetAlwaysCharge(QString state)
 {
-    QString parameter = "loadpoints/1/alwayscharge/" + state;
-    sendParamToEvcc(parameter);
+    sendHAControl("alwayscharge", state);
 }
 
 // \set charging mode of SmartCharger ----------------------------------------
@@ -130,16 +129,143 @@ void Downloader::doSetManualCurrent(void)
 {
     manualCurrentTmp = QString::number(m_ManualSetCurrent);
 
-    QString parameter = "loadpoints/1/maxcurrent/" + QString::number(m_ManualSetCurrent / 1000);
-    sendParamToEvcc(parameter);
+    sendHAControl("current", QString::number(m_ManualSetCurrent / 1000));
 }
 // \set manual current of SmartCharger ----------------------------------------
 
 // set number of phases to use for EV ----------------------------------------
-void Downloader::doSetChargerPhases(void)
+// V2.14: Kein direkter Phasen-POST an evcc.
+bool Downloader::haControlFresh() const
 {
-    QString parameter = "loadpoints/1/phases/" + QString::number(m_ChargerPhases);
-    sendParamToEvcc(parameter);
+    return m_haControlOnline && m_haControlAge.isValid() && m_haControlAge.elapsed() < 6000;
+}
+
+bool Downloader::haControlAllowed() const
+{
+    return haControlFresh() && !m_haCommandPending && m_haControl.value("ready").toBool();
+}
+
+bool Downloader::haAutoEnabled() const
+{
+    return haControlFresh() && m_haControl.value("autoEnabled").toBool();
+}
+
+double Downloader::haMaxCurrent() const
+{
+    return haControlFresh() ? m_haControl.value("maxCurrent").toDouble(-1) : -1;
+}
+
+int Downloader::haPhaseSelection() const
+{
+    if (!haControlFresh()) return -1;
+    return m_haControl.value("selection").toInt(-1);
+}
+
+QString Downloader::haControlStatus() const
+{
+    if (haControlFresh() && m_haControl.value("timer").toString() == "active") {
+        const QDateTime until = QDateTime::fromString(m_haControl.value("until").toString(), Qt::ISODate);
+        if (until.isValid()) {
+            const qint64 secs = qMax<qint64>(0, QDateTime::currentDateTimeUtc().secsTo(until));
+            return QString("Pause: %1:%2").arg(secs / 60, 2, 10, QChar('0')).arg(secs % 60, 2, 10, QChar('0'));
+        }
+        return QStringLiteral("Umschaltpause");
+    }
+    if (m_haCommandPending) return QStringLiteral("HA: Befehl laeuft");
+    if (!haControlFresh()) return QStringLiteral("HA: keine Freigabe");
+    if (!m_haControl.value("ready").toBool()) return QStringLiteral("HA: gesperrt");
+    if (!m_haCommandError.isEmpty()) return m_haCommandError;
+    if (!haAutoEnabled()) return QStringLiteral("HA-Auto aus");
+    return QString();
+}
+
+void Downloader::doDownloadHAControl()
+{
+#ifndef Q_OS_WASM
+    if (m_haControlPending || m_haUrl.isEmpty() || m_haToken.isEmpty()) return;
+    QUrl url(m_haUrl);
+    if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()
+            || (url.scheme() != "http" && url.scheme() != "https")) return;
+    url.setPath(QStringLiteral("/api/template"));
+    url.setQuery(QString());
+    url.setFragment(QString());
+    if (!m_haControlManager) m_haControlManager = new QNetworkAccessManager(this);
+    QNetworkRequest req(url);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    req.setRawHeader("Authorization", QByteArray("Bearer ") + m_haToken.toUtf8());
+    static const QString tpl = QString::fromUtf8(R"HATPL(
+{% set timer = states('timer.keba_pause') %}
+{% set manual = states('input_boolean.keba_manuell_uebersteuert') %}
+{% set auto = states('input_boolean.ha_evcc_automatik') %}
+{% set target = states('input_number.keba_soll_phasen') | int(-1) %}
+{% set lp = state_attr('sensor.evcc_daten','loadpoints') %}
+{% set configured = lp[0].phasesConfigured | int(-1) if lp and lp[0] is defined else -1 %}
+{% set scripts_idle = is_state('script.keba_pvanzeige_befehl','off') and is_state('script.keba_pause_wechsel_zu_1_phase_mit_pause','off') and is_state('script.keba_pause_wechsel_zu_3_phasen_mit_pause','off') and is_state('script.keba_manuell_1_phase_klick','off') and is_state('script.keba_manuell_3_phasen_klick','off') and is_state('script.keba_manuell_automatik_klick','off') %}
+{{ {'ready': timer == 'idle' and scripts_idle and manual in ['on','off'] and auto in ['on','off'] and target in [1,3] and configured in [1,3],
+    'autoEnabled': auto == 'on', 'selection': target if manual == 'on' and target in [1,3] else (0 if manual == 'off' and auto == 'on' else -1),
+    'maxCurrent': lp[0].maxCurrent | float(-1) if lp and lp[0] is defined else -1,
+    'timer': timer, 'until': state_attr('timer.keba_pause','finishes_at') | string} | to_json }}
+)HATPL");
+    const QJsonObject payload{{QStringLiteral("template"), tpl}};
+    m_haControlPending = true;
+    const int generation = m_haControlGeneration;
+    QNetworkReply *reply = m_haControlManager->post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+    QTimer::singleShot(5000, reply, [reply]() { if (!reply->isFinished()) reply->abort(); });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation]() {
+        m_haControlPending = false;
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const auto doc = QJsonDocument::fromJson(reply->readAll());
+        if (generation == m_haControlGeneration) {
+            m_haControlOnline = reply->error() == QNetworkReply::NoError && status == 200
+                    && doc.isObject() && doc.object().value("ready").isBool();
+            if (m_haControlOnline) { m_haControl = doc.object(); m_haControlAge.start(); }
+            else qWarning() << "HA Keba: Statusabruf fehlgeschlagen (HTTP" << status << ")";
+        }
+        reply->deleteLater();
+    });
+#endif
+}
+
+void Downloader::sendHAControl(const QString &command, const QString &value)
+{
+#ifndef Q_OS_WASM
+    if (!haControlAllowed()) { qWarning() << "HA Keba: Bedienung gesperrt"; return; }
+    if (command == "phases" && value == "0" && !haAutoEnabled()) return;
+    QUrl url(m_haUrl);
+    if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()
+            || (url.scheme() != "http" && url.scheme() != "https")) return;
+    url.setPath(QStringLiteral("/api/services/script/keba_pvanzeige_befehl"));
+    url.setQuery(QString());
+    url.setFragment(QString());
+    if (!m_haControlManager) m_haControlManager = new QNetworkAccessManager(this);
+    QNetworkRequest req(url);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    req.setRawHeader("Authorization", QByteArray("Bearer ") + m_haToken.toUtf8());
+    const QJsonObject payload{{QStringLiteral("command"), command}, {QStringLiteral("value"), value}};
+    m_haCommandPending = true;
+    m_haCommandError.clear();
+    ++m_haControlGeneration;
+    QNetworkReply *reply = m_haControlManager->post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+    // Direkter script-Service wartet auf Ende. Kein Wiederholen bei Timeout.
+    QTimer::singleShot(300000, reply, [reply]() { if (!reply->isFinished()) reply->abort(); });
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (reply->error() != QNetworkReply::NoError || status != 200) {
+            m_haCommandError = QStringLiteral("HA: Befehl pruefen");
+            qWarning() << "HA Keba: Befehl fehlgeschlagen (HTTP" << status << ") - keine Wiederholung";
+        }
+        m_haCommandPending = false;
+        m_haControlOnline = false;  // neue Statusantwort erforderlich, bevor wieder bedient werden kann
+        ++m_haControlGeneration;
+        reply->deleteLater();
+        doDownloadHAControl();
+    });
+#else
+    Q_UNUSED(command);
+    Q_UNUSED(value);
+#endif
 }
 // \set number of phases to use for EV ----------------------------------------
 
@@ -349,7 +475,8 @@ QFile file;
         QSettings haSettings(haFile, QSettings::IniFormat);
         m_haUrl = haSettings.value("HomeAssistant/url").toString().trimmed();
         m_haToken = haSettings.value("HomeAssistant/token").toString().trimmed();
-    }
+        if (m_haUrl.isEmpty() || m_haToken.isEmpty()) qWarning() << "HA: PVHA.ini unvollstaendig";
+    } else qWarning() << "HA: PVHA.ini fehlt; HA-Bedienung gesperrt";
 #endif
 }
 // \get access parameter to reach the Raspberry Pi

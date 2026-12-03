@@ -71,7 +71,11 @@ QtObject {
     property int evalCountDown: 60
     property url wallboxCar: Qt.resolvedUrl("../Icons/electric-car-icon_steckt_weiss_transparent.png")
     property url wallboxScoot: Qt.resolvedUrl("../Icons/electric-scooter_icon_steckt_weiss_transparent_rad.png")
-    property int configuredPhases: 0
+    property int configuredPhases: 1
+    property bool haControlAllowed: true
+    property bool haAutoEnabled: true
+    property int haPhaseSelection: 0
+    property string haControlStatus: ""
     property int manualCurrent: 6000
     property string manualCurrentS: "1.38 kW max."
     property real bufferSOC: 75
@@ -108,7 +112,7 @@ QtObject {
         manualCurrent = current;
         manualCurrentS = (current / 1000 * 230 / 1000 * (configuredPhases === 3 ? 3 : 1)).toFixed(2) + " kW max.";
     }
-    function setChargerPhases(phases) { configuredPhases = phases; setManualCurrent(manualCurrent); }
+    function setChargerPhases(phases) { haPhaseSelection = phases; if (phases !== 0) configuredPhases = phases; setManualCurrent(manualCurrent); }
     function setBufferSoc(value) { bufferSOC = value; }
     function setPrioritySoc(value) { prioritySOC = value; }
     function setBatDcControl(value) { evBattDcControl = !!value; }

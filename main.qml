@@ -44,6 +44,20 @@ Window {
 
     property int controlHeight: 20
 
+    // Gemeinsame Unterkante der Lade-Drawer, innerhalb des Fensters.
+    property real chargeDrawerBottom: Math.min(window.height - 7,
+                                         boxWallbox.y - 12 + Math.max(130, 0.205 * window.height))
+    property int chargeDrawerStatusMargin: 5
+
+    // Derselbe HA-Countdown wie bisher; nur die Darstellung in Sekunden.
+    // Keine eigene Zeitbasis, keine Aenderung der HA-Umschaltlogik.
+    property var haPauseMatch: /^Pause: ([0-9]+):([0-9]{2})$/.exec(PowerNodeModel.haControlStatus)
+    property string haPauseSecondsText: haPauseMatch
+                                       ? (Number(haPauseMatch[1]) * 60 + Number(haPauseMatch[2])) + " s"
+                                       : ""
+    property string haDrawerStatus: haPauseSecondsText.length > 0
+                                    ? haPauseSecondsText : PowerNodeModel.haControlStatus
+
     // Elektrische WP-Momentanleistung in W; -1 = noch kein Messwert verfügbar.
     // Bis zur C++-Anbindung liefert nur das Designer-Dummymodell einen Wert.
     property real heatPumpPowerW: typeof PowerNodeModel.heatPumpPowerW === "number"
@@ -650,17 +664,17 @@ Window {
             horizontalAlignment: Text.AlignHLeft
         }
 
-        // Countdown-Anzeige evcc Sonne da/weg          vvvvvvvvv
-        Text {          // Countdown (180s oder 60s)
+        // Countdown-Anzeige: HA-Phasenumschaltpause am bisherigen Countdown-Platz
+        Text {
             id: text56a
             x: 75
             y: 8
             width: 35
             color: "#ffffff"
-            text: PowerNodeModel.delayCountdown +" s"
+            text: window.haPauseSecondsText
             font.pixelSize: PowerNodeModel.activeDataProvider == "EVCC" ? 12 : 11 // bei EVCC 12 Pix hoch
             horizontalAlignment: Text.AlignHCenter
-            visible: PowerNodeModel.CountdownRunning
+            visible: window.haPauseSecondsText.length > 0
         }
 
         Image {
@@ -670,13 +684,13 @@ Window {
             width: 20
             height: 20
             source: PowerNodeModel.visibleSun ? "Icons/PV_rising_green_big.png" : "Icons/PV_falling_red_big.png"
-            visible: PowerNodeModel.CountdownRunning
+            visible: false // Altes evcc-Sonnensymbol bleibt deaktiviert
             fillMode: Image.PreserveAspectFit
             //visible: PowerNodeModel.activeDataProvider == "EVCC" ? PowerNodeModel.CountdownRunning : false
             //visible: PowerNodeModel.visibleSun
             //visible: false
         }
-        // Countdown-Anzeige evcc Sonne da/weg          ^^^^^^^^^^
+        // Ende Countdown-Anzeige
 
         Text {
             id: text6
@@ -897,10 +911,11 @@ Window {
             // Mit Mausklick die ChargeMode Alternativen einblenden
             Drawer {
                 id: drawerChargeMode
+                padding: 0
                 x: 50
-                y: boxWallbox.y - 12                // -- das muss zu window.height passen -> auf WallboxBox zentriert
+                y: window.chargeDrawerBottom - height // Gemeinsame Unterkante
                 width: 0.66 * window.width
-                height: 0.214 * window.height        // -- Höhe leicht erhöht für die zusätzlichen Buttons
+                height: Math.max(143, 0.214 * window.height)        // -- Höhe leicht erhöht für die zusätzlichen Buttons
                 dragMargin: 0       // 0.1 * window.width   // prevent drawer from being dragged
                 edge: Qt.RightEdge
                 interactive: true
@@ -930,6 +945,7 @@ Window {
                     activeFocusOnTab: false
                     hoverEnabled: true
                     visible: true
+                    enabled: PowerNodeModel.haControlAllowed
                     onClicked: PowerNodeModel.changeChargeMode("OFF")
                 }
                 // 2. QUICK
@@ -944,6 +960,7 @@ Window {
                     activeFocusOnTab: false
                     hoverEnabled: true
                     visible: true
+                    enabled: PowerNodeModel.haControlAllowed
                     onClicked: PowerNodeModel.changeChargeMode("QUICK")
                 }
                 // 3. SURPLUS
@@ -958,6 +975,7 @@ Window {
                     activeFocusOnTab: false
                     hoverEnabled: true
                     visible: true
+                    enabled: PowerNodeModel.haControlAllowed
                     onClicked: PowerNodeModel.changeChargeMode("SURPLUS")
                 }
 
@@ -982,6 +1000,7 @@ Window {
                     text: "OFF"
                     z: 1
                     flat: false
+                    enabled: PowerNodeModel.haControlAllowed
                     onClicked: PowerNodeModel.changeAlwaysCharge("off")
                 }
                 Button {
@@ -992,6 +1011,7 @@ Window {
                     text: "ON"
                     z: 1
                     flat: false
+                    enabled: PowerNodeModel.haControlAllowed
                     onClicked: PowerNodeModel.changeAlwaysCharge("on")
                 }
                 Button {
@@ -1002,6 +1022,7 @@ Window {
                     text: "ONCE"
                     z: 1
                     flat: false
+                    enabled: PowerNodeModel.haControlAllowed
                     onClicked: PowerNodeModel.changeAlwaysCharge("once")
                 }
 
@@ -1026,6 +1047,20 @@ Window {
                     font.pixelSize: 16
                     font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
+                }
+                Text {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.leftMargin: 5
+                    anchors.rightMargin: 5
+                    anchors.bottomMargin: window.chargeDrawerStatusMargin
+                    horizontalAlignment: Text.AlignHCenter
+                    font.pixelSize: 11
+                    color: "#fff0a0"
+                    text: window.haDrawerStatus
+                    visible: text.length > 0
+                    elide: Text.ElideRight
                 }
             }   // \drawerChargeMode
         // \Drawer für Auswahl ChargeMode
@@ -1056,9 +1091,10 @@ Window {
             // Mit Mausklick die ManualCurrent Alternativen einblenden
             Drawer {
                 id: drawerChargeCurrent
-                y: boxWallbox.y - 12                // -- das muss zu window.height passen -> auf WallboxBox zentriert
+                padding: 0
+                y: window.chargeDrawerBottom - height // Gemeinsame Unterkante
                 width: 0.66 * window.width
-                height: 0.205 * window.height       // -- window.height -> und der Abstand zu den Markierungen passt
+                height: Math.max(130, 0.205 * window.height)       // -- window.height -> und der Abstand zu den Markierungen passt
                 dragMargin: 0       // 0.1 * window.width   // prevent drawer from being dragged
                 edge: Qt.LeftEdge
                 interactive: true
@@ -1089,6 +1125,7 @@ Window {
                     hoverEnabled: true
                     onHoveredChanged: PowerNodeModel.showManualCurrent()    // set to 6A = 1380 W
                     visible: true
+                    enabled: PowerNodeModel.haControlAllowed
                     onClicked: PowerNodeModel.setManualCurrent(6000)
                 }
                 Button {        // change ManualCurrent der Wallbox
@@ -1104,6 +1141,7 @@ Window {
                     hoverEnabled: true
                     onHoveredChanged: PowerNodeModel.showManualCurrent()    // set to 12A = 2760 W
                     visible: true
+                    enabled: PowerNodeModel.haControlAllowed
                     onClicked: PowerNodeModel.setManualCurrent(12000)
                 }
                 Button {        // change ManualCurrent der Wallbox
@@ -1119,6 +1157,7 @@ Window {
                     hoverEnabled: true
                     onHoveredChanged: PowerNodeModel.showManualCurrent()    // set to 18A = 4140 W
                     visible: true
+                    enabled: PowerNodeModel.haControlAllowed
                     onClicked: PowerNodeModel.setManualCurrent(18000)
                 }
 
@@ -1135,6 +1174,7 @@ Window {
                     hoverEnabled: true
                     onHoveredChanged: PowerNodeModel.showManualCurrent()    // set to 18A = 4140 W
                     visible: true
+                    enabled: PowerNodeModel.haControlAllowed
                     onClicked: PowerNodeModel.setManualCurrent(32000)
                 }
 
@@ -1172,7 +1212,9 @@ Window {
                         x: 0
                         y: 0
                         scale: 0.4
-                        checked: (PowerNodeModel.configuredPhases == 0 ? true : false)
+                        autoExclusive: false
+                        enabled: PowerNodeModel.haControlAllowed && PowerNodeModel.haAutoEnabled
+                        checked: PowerNodeModel.haPhaseSelection === 0
                         Text {
                             x: 60
                             font.pixelSize: 32
@@ -1180,13 +1222,18 @@ Window {
                             color: "white"
                             text: qsTr("automatisch")
                         }
-                        onClicked: { faktor = 1; PowerNodeModel.setChargerPhases(0);}
+                        onClicked: {
+                            checked = Qt.binding(function() { return PowerNodeModel.haPhaseSelection === 0; });
+                            PowerNodeModel.setChargerPhases(0);
+                        }
                     }
                     RadioButton {       // 1-phasig
                         x: 0
                         y: 15
                         scale: 0.4
-                        checked: (PowerNodeModel.configuredPhases == 1 ? true : false)
+                        autoExclusive: false
+                        enabled: PowerNodeModel.haControlAllowed
+                        checked: PowerNodeModel.haPhaseSelection === 1
                         Text {
                             x: 60
                             font.pixelSize: 32
@@ -1194,13 +1241,18 @@ Window {
                             color: "white"
                             text: qsTr("1-phasig")
                         }
-                        onClicked: { faktor = 1; PowerNodeModel.setChargerPhases(1);}
+                        onClicked: {
+                            checked = Qt.binding(function() { return PowerNodeModel.haPhaseSelection === 1; });
+                            PowerNodeModel.setChargerPhases(1);
+                        }
                     }
                     RadioButton {       // 3-phasig
                         x: 0
                         y: 30
                         scale: 0.4
-                        checked: (PowerNodeModel.configuredPhases == 3 ? true : false)
+                        autoExclusive: false
+                        enabled: PowerNodeModel.haControlAllowed
+                        checked: PowerNodeModel.haPhaseSelection === 3
                         Text {
                             x: 60
                             color: "white"
@@ -1208,8 +1260,25 @@ Window {
                             font.weight: Font.DemiBold
                             text: qsTr("3-phasig")
                         }
-                        onClicked: { faktor = 3; PowerNodeModel.setChargerPhases(3);}
+                        onClicked: {
+                            checked = Qt.binding(function() { return PowerNodeModel.haPhaseSelection === 3; });
+                            PowerNodeModel.setChargerPhases(3);
+                        }
                     }
+                }
+                Text {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.leftMargin: 5
+                    anchors.rightMargin: 5
+                    anchors.bottomMargin: window.chargeDrawerStatusMargin
+                    horizontalAlignment: Text.AlignHCenter
+                    font.pixelSize: 11
+                    color: "#fff0a0"
+                    text: window.haDrawerStatus
+                    visible: text.length > 0
+                    elide: Text.ElideRight
                 }
             }   // \drawerChargeCurrent
         // \Drawer für Auswahl Manual ChargeCurrent und Phasenanzahl
@@ -1287,9 +1356,9 @@ Window {
     Drawer {
         id: drawerEVDetails
         // Feste Koordinaten im Fenster, unabhaengig vom Zustand anderer Drawer.
-        // Unterkante wie beim Lademodus-Drawer (boxWallbox.y - 12 + 0.214 * Fensterhoehe).
+        // Unterkante wie bei den beiden Lade-Drawern.
         parent: window.contentItem
-        y: Math.max(0, boxWallbox.y - 12 + 0.214 * window.height - height)
+        y: Math.max(0, window.chargeDrawerBottom - height)
         width: 0.66 * window.width
         height: 450
         edge: Qt.RightEdge
@@ -1354,10 +1423,10 @@ Window {
             function openingsText() {
                 var d = details.doors, w = details.windows
                 if (allEqual(d, "CLOSED") && allEqual(w, 0) && details.hood === "CLOSED" && details.tailgate === "CLOSED")
-                    return "Türen, Fenster und Hauben zu"
+                    return "Türen, Fenster und Klappen zu"
                 if ((d && (d.indexOf("OPEN") >= 0 || d.indexOf("AJAR") >= 0)) || (w && w.indexOf(1) >= 0)
                         || details.hood === "OPEN" || details.hood === "AJAR" || details.tailgate === "OPEN" || details.tailgate === "AJAR")
-                    return "Tür, Fenster oder Haube offen"
+                    return "Tür, Fenster oder Klappe offen"
                 return "Öffnungszustand unbekannt"
             }
             function tireText(i) {
@@ -1536,7 +1605,7 @@ Window {
                                                    ? (evDetailsColumn.details.warnings === 0 ? "Keine Warnmeldungen" : "Warnmeldungen: " + evDetailsColumn.details.warnings)
                                                    : "Warnmeldungen unbekannt")
                     property int stateCode: index === 0 ? (statusText === "Fahrzeug verriegelt" ? 1 : statusText === "Nicht vollständig verriegelt" ? 2 : 0)
-                                            : index === 1 ? (statusText === "Türen, Fenster und Hauben zu" ? 1 : statusText === "Tür, Fenster oder Haube offen" ? 2 : 0)
+                                            : index === 1 ? (statusText === "Türen, Fenster und Klappen zu" ? 1 : statusText === "Tür, Fenster oder Klappe offen" ? 2 : 0)
                                             : (typeof evDetailsColumn.details.warnings === "number" && evDetailsColumn.details.warnings >= 0 ? (evDetailsColumn.details.warnings === 0 ? 1 : 2) : 0)
                     property bool outdated: stateCode !== 0 && evDetailsColumn.stale
                     Canvas {
@@ -1964,7 +2033,7 @@ Window {
         //        color: "firebrick"        // Dunkelrot
         radius: 15
         border.width: 0
-
+        
         Text {
             id: text4
             x: 1
@@ -1980,8 +2049,8 @@ Window {
             wrapMode: Text.WordWrap
             font.bold: true
         }
-
-
+        
+        
         Text {
             id: text10
             x: 36

@@ -150,6 +150,7 @@ Version 2.10 - Adaption auf evcc >0.315.0 (smart statt PV und MinPV)
 Version 2.11 - Einbau der Leistungs- und Ernergiewerte der Wärmepumpe
 Version 2.12 - Ford Capri: SoC, Reichweite, Kilometerstand aus evcc /api/state; nur Anzeige.
 Version 2.13 - Ford-Daten aus HA als zweite Anzeigequelle; EV-Drawer mit Fahrzeugzustand und Datenalter.
+Version 2.14 - Phasenwahl, Lademodus und Ladestrom ueber HA; Umschaltpause und HA-Automatikstatus im Drawer.
 
 
 
@@ -158,7 +159,7 @@ Version 2.13 - Ford-Daten aus HA als zweite Anzeigequelle; EV-Drawer mit Fahrzeu
 
 // program version for window title
 #define VERSIONMAJOR    "2"
-#define VERSIONMINOR    "13"
+#define VERSIONMINOR    "14"
 
 //#define DEMOMODE              // generate random power values for checking coloring and arrows
 
@@ -264,6 +265,10 @@ public:
     Q_PROPERTY(char evalCountDown           MEMBER m_evalCountDown      NOTIFY showComm)                  // (nicht genutzt)
     Q_PROPERTY(QString usedPhases           MEMBER m_EVusedPhasesS      NOTIFY chargingDataChanged)       // currently used phases (String)
     Q_PROPERTY(QString chargeModeManual     MEMBER m_chargeModeManual   NOTIFY chargingDataChanged)       // currently used charge mode (String)
+    Q_PROPERTY(bool haControlAllowed READ haControlAllowed NOTIFY haControlChanged)
+    Q_PROPERTY(bool haAutoEnabled READ haAutoEnabled NOTIFY haControlChanged)
+    Q_PROPERTY(int haPhaseSelection READ haPhaseSelection NOTIFY haControlChanged)
+    Q_PROPERTY(QString haControlStatus READ haControlStatus NOTIFY haControlChanged)
     Q_PROPERTY(int configuredPhases         MEMBER m_EVconfiguredPhases NOTIFY chargingDataChanged)       // ab 6 startet PV Ladevorgang (nur EDLD)
     Q_PROPERTY(QString activeDataProvider   MEMBER m_actDataProviderStr NOTIFY chargingDataChanged)       // bestimmte Anzeigen in der GUI ein/ausblenden/ändern
     Q_PROPERTY(bool visibleSun              MEMBER m_visibleSun         NOTIFY chargingDataChanged)       // kleine auf/untergehende Sonne für evcc Countdown
@@ -315,6 +320,15 @@ Q_SIGNALS:
     void showComm();
     void displayWindowTitle();
     void showEvalPtsTxt(void);
+
+public:
+    bool haControlAllowed() const { return downler.haControlAllowed(); }
+    bool haAutoEnabled() const { return downler.haAutoEnabled(); }
+    int haPhaseSelection() const { return downler.haPhaseSelection(); }
+    QString haControlStatus() const { return downler.haControlStatus(); }
+
+signals:
+    void haControlChanged();
 
 public slots:
     void switchEVIcons();                   // change visualisation of car/scooter (icon or real picture)
@@ -466,7 +480,7 @@ public:
     int m_Output = 0;                       // Phasen-Relais-Ausgang geschaltet (0: AUS - 1: EIN)
     QString m_chargeModeManual;             // MANUAL oder Min+PV für den Button im Drawer, je nach DataProvider
  //   int m_EVChargerPhases;                  // Rückmeldung von Wallbox, Anzahl Phasen beim Laden: 1 oder 3
-    int m_EVconfiguredPhases;               // Rückmeldung von EVCC
+    int m_EVconfiguredPhases = 0;               // Rückmeldung von EVCC
     QString m_EVusedPhasesS;                // String für Anzeige in der GUI
     unsigned char m_EVdelayCountdown = 1;   // Countdown Wert (180 oder 60, rückwärts zählend)                          ...nur einer von beiden!
     unsigned char m_PnmCDdelay = 53;        // Countdown für die Anzeige in der GUI, wird sekündlich verringert bis 0   ...nur einer von beiden!
