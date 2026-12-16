@@ -20,3 +20,5 @@ wasm_run_webserver.bat
 
 # Lokale HA-Zugangsdaten niemals versionieren
 PVHA.ini
+# Lokale Konfigurationsdaten niemals versionieren
+PVconfig.ini
