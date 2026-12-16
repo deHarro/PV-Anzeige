@@ -1,0 +1,10 @@
+<RCC>
+    <qresource prefix="/">
+        <file>Icons/EV_CarTopView.png</file>
+        <file>Icons/EV_Status_check.png</file>
+        <file>Icons/EV_Status_clock.png</file>
+        <file>Icons/EV_Status_cross.png</file>
+        <file>Icons/EV_Status_lock.png</file>
+        <file>Icons/EV_Status_unknown.png</file>
+    </qresource>
+</RCC>

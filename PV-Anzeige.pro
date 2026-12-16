@@ -26,7 +26,7 @@ SOURCES += \
     main.cpp
 
 RESOURCES += qml.qrc
-
+RESOURCES += evdrawer_icons.qrc
 
 # App Icon
 RC_FILE = PV-Anzeige.rc
