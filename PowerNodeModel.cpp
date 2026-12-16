@@ -50,6 +50,7 @@ using namespace std::chrono_literals;
 PowerNodeModel::PowerNodeModel() {
 
     connect(&m_dataTimer, &QTimer::timeout, this, &PowerNodeModel::onDataTimer);
+    connect(&downler, &Downloader::evLimitChanged, this, &PowerNodeModel::evLimitChanged);
     m_dataTimer.start(500);     // 1/2 s timer for smooth display of rotating sun
 
     getIconType();              // get type of EV icons
@@ -67,6 +68,8 @@ void PowerNodeModel::onDataTimer() {
     if (timerCounter % 120 == 0) downler.doDownloadHAData();
     if (timerCounter % 4 == 0) downler.doDownloadHAControl();
     emit haControlChanged();
+    // Auch bei ausbleibendem GET wird die Bedienung nach Ablauf der Frischegrenze gesperrt.
+    emit evLimitChanged();
 
     if (timerCounter % 4 == 0) {
         getEvccJSONdata(); // API laden

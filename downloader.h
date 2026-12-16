@@ -53,9 +53,18 @@ public:
     void doSetBatDcControl(bool);
     void doSetBufferSoc(int);
     void doSetPrioritySoc(int);
+    // V2.16: Nur das Sitzungslimit des verbundenen Capri steuern.
+    void doSetEVLimitSoc(int soc);
+    int evLimitSoc() const { return m_evLimitSoc; }
+    int evLimitRequested() const { return m_evLimitRequested; }
+    bool evLimitAllowed() const;
+    QString evLimitError() const { return m_evLimitError; }
 
     QString getDataProvider(void);
     QString getiniVersion(void);
+
+signals:
+    void evLimitChanged();
 
 private slots:
     void replyFinishedEVCCJSON(QNetworkReply *reply);
@@ -78,6 +87,17 @@ private:
     QString m_iniVersion;
 
     QString m_lastStatus;
+
+    bool m_evccGetPending = false;
+    quint64 m_evccGetSequence = 0;
+    QElapsedTimer m_evccStateAge;
+    int m_evLimitSoc = -1;                 // effektives evcc-Limit, -1 unbekannt
+    int m_evLimitRequested = -1;           // >= 0: POST / Ruecklesen laeuft
+    quint64 m_evLimitConfirmAfter = 0;     // nur GETs nach POST bestaetigen
+    quint64 m_evLimitGeneration = 0;
+    QString m_evLimitError;
+    void updateEVLimitState(const QJsonObject &state, quint64 sequence);
+    void finishEVLimit(const QString &error);
 
     // Benenne den Manager wieder so, wie er gestern hieß (vermutlich jsonManager oder jsonEVCCManager)
     //QNetworkAccessManager *jsonManager; // Oder der Name, den du gestern genutzt hast

@@ -14,6 +14,8 @@
 #include <QDir>
 #include <QDebug>
 #include <QDateTime>
+#include <QJsonArray>
+#include <QVariant>
 
 // globally defined in main.cpp
 extern QString m_setChargeModeString;
@@ -284,31 +286,124 @@ QString Downloader::getiniVersion(void)
 // download JSON data from EVCC ----------------------------------
 void Downloader::doDownloadEVCCJSON(void)
 {
-    // Wir prüfen nur kurz, ob die Adresse stimmt
+    // Kein zweiter GET, solange der vorige noch laeuft.
+    if (m_evccGetPending) return;
     QUrl EVCCapiAddr = "http://" + m_EvccIP + ":" + m_EvccPort + "/api/state";
 
     // Einfach abschicken. Der Manager weiß durch den connect im Konstruktor
     // schon ganz genau, wo er die Antwort abgeben muss.
-    jsonEVCCManager->get(QNetworkRequest(EVCCapiAddr));
+    m_evccGetPending = true;
+    ++m_evccGetSequence;
+    QNetworkReply *reply = jsonEVCCManager->get(QNetworkRequest(EVCCapiAddr));
+    reply->setProperty("evccStateSequence", QVariant::fromValue(m_evccGetSequence));
+    QTimer::singleShot(8000, reply, [reply]() {
+        if (reply->isRunning()) reply->abort();
+    });
 }
 
 void Downloader::replyFinishedEVCCJSON(QNetworkReply *reply)
 {
-    if(reply->error())
-    {
+    // Der Manager verarbeitet auch POSTs. Deren Antworten gehoeren NICHT
+    // in den /api/state-Cache; ihre eigenen finished-Handler entsorgen sie.
+    if (reply->operation() != QNetworkAccessManager::GetOperation) return;
+    m_evccGetPending = false;
+    const quint64 sequence = reply->property("evccStateSequence").toULongLong();
+    if (reply->error() != QNetworkReply::NoError) {
         qDebug() << "ERROR with EVCC: " << reply->errorString();
         m_messageFlag |= EVCCFlag;
+        m_evccStateAge.invalidate();
+        emit evLimitChanged();
+    } else {
+        const QByteArray body = reply->readAll();
+        const QJsonDocument doc = QJsonDocument::fromJson(body);
+        if (!doc.isObject() || !doc.object().value("loadpoints").isArray()) {
+            m_messageFlag |= EVCCFlag;
+            m_evccStateAge.invalidate();
+            emit evLimitChanged();
+        } else {
+            m_JSONevccData = QString::fromUtf8(body);
+            m_messageFlag &= ~EVCCFlag;
+            m_evccStateAge.start();
+            updateEVLimitState(doc.object(), sequence);
+        }
     }
-    else
-    {
-        m_JSONevccData.clear();
-        m_JSONevccData.append(reply->readAll());
-
-        m_messageFlag &= ~EVCCFlag; // Bitweise Umkehrung zum Löschen des Flags
-    }
-
-    // WICHTIG: Speicher wieder freigeben
     reply->deleteLater();
+}
+// V2.16: SoC-Limit ausschliesslich aus dem aktuell verbundenen Capri.
+void Downloader::updateEVLimitState(const QJsonObject &state, quint64 sequence)
+{
+    const QJsonArray loadpoints = state.value("loadpoints").toArray();
+    const QJsonObject lp = loadpoints.isEmpty() ? QJsonObject() : loadpoints.at(0).toObject();
+    const QJsonObject capri = state.value("vehicles").toObject().value("db:40").toObject();
+    const QJsonValue limit = lp.value("effectiveLimitSoc");
+    const int next = limit.toInt(-1);
+    const bool capriConnected = lp.value("connected").toBool()
+            && lp.value("vehicleName").toString() == QStringLiteral("db:40")
+            && !capri.isEmpty()
+            && !capri.value("features").toArray().contains(QJsonValue(QStringLiteral("Offline")));
+    m_evLimitSoc = capriConnected && next >= 1 && next <= 100 ? next : -1;
+    if (m_evLimitRequested >= 0 && m_evLimitConfirmAfter != 0
+            && sequence >= m_evLimitConfirmAfter) {
+        if (!capriConnected) {
+            finishEVLimit(QStringLiteral("Capri nicht verbunden"));
+            return;
+        }
+        if (m_evLimitSoc == m_evLimitRequested) {
+            finishEVLimit(QString());
+            return;
+        }
+    }
+    emit evLimitChanged();
+}
+
+bool Downloader::evLimitAllowed() const
+{
+    return m_evLimitSoc >= 1 && m_evLimitSoc <= 100
+            && m_evccStateAge.isValid() && m_evccStateAge.elapsed() < 6000
+            && !(m_messageFlag & EVCCFlag) && m_evLimitRequested < 0;
+}
+
+void Downloader::finishEVLimit(const QString &error)
+{
+    m_evLimitRequested = -1;
+    m_evLimitConfirmAfter = 0;
+    m_evLimitError = error;
+    emit evLimitChanged();
+}
+
+void Downloader::doSetEVLimitSoc(int soc)
+{
+    if (!evLimitAllowed() || soc < 5 || soc > 100 || soc % 5 != 0
+            || soc == m_evLimitSoc) return;
+    m_evLimitRequested = soc;
+    m_evLimitConfirmAfter = 0;
+    m_evLimitError.clear();
+    const quint64 generation = ++m_evLimitGeneration;
+    emit evLimitChanged();
+    const QUrl url("http://" + m_EvccIP + ":" + m_EvccPort
+                   + "/api/loadpoints/1/limitsoc/" + QString::number(soc));
+    QNetworkReply *reply = jsonEVCCManager->post(QNetworkRequest(url), QByteArray());
+    QTimer::singleShot(8000, reply, [reply]() {
+        if (reply->isRunning()) reply->abort();
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation]() {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (generation == m_evLimitGeneration && m_evLimitRequested >= 0) {
+            if (reply->error() != QNetworkReply::NoError || status < 200 || status >= 300) {
+                qWarning() << "EVCC Ladelimit POST:" << status << reply->errorString();
+                finishEVLimit(QStringLiteral("Ladelimit: POST fehlgeschlagen"));
+            } else {
+                // Der naechste regulaere GET, der NACH dem POST gestartet wird,
+                // muss das angeforderte Limit bestaetigen. Keine Extra-Abfrage.
+                m_evLimitConfirmAfter = m_evccGetSequence + 1;
+                QTimer::singleShot(15000, this, [this, generation]() {
+                    if (generation == m_evLimitGeneration && m_evLimitRequested >= 0)
+                        finishEVLimit(QStringLiteral("Ladelimit nicht bestaetigt"));
+                });
+            }
+        }
+        reply->deleteLater();
+    });
 }
 // \download JSON data from EVCC ----------------------------------
 

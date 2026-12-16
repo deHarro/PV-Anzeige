@@ -151,15 +151,17 @@ Version 2.11 - Einbau der Leistungs- und Ernergiewerte der Wärmepumpe
 Version 2.12 - Ford Capri: SoC, Reichweite, Kilometerstand aus evcc /api/state; nur Anzeige.
 Version 2.13 - Ford-Daten aus HA als zweite Anzeigequelle; EV-Drawer mit Fahrzeugzustand und Datenalter.
 Version 2.14 - Phasenwahl, Lademodus und Ladestrom ueber HA; Umschaltpause und HA-Automatikstatus im Drawer.
+Version 2.15 – Auslagerung der GUI-Inhalte aus main.qml in die Datei MainContent.qml. Dadurch werden die grafische Darstellung,
+                die Selektion einzelner GUI-Elemente und der direkte Sprung zur zugehörigen QML-Code-Stelle im Qt Quick Designer ermöglicht.
 
-
+Version 2.16 - EV-Drawer: SoC-Ladebalken mit verschiebbarem evcc-Ladelimit (Sitzung), Ruecklesen und Fehleranzeige.
 
   ---> Hinweis: Code läuft _nicht_ stabil mit Qt V6.x. Nach zufälligen Zeiten crasht die App auf dem Tablet ohne Meldung weg (ab V1.17 - 2025-06-21) <---
 */
 
 // program version for window title
 #define VERSIONMAJOR    "2"
-#define VERSIONMINOR    "14"
+#define VERSIONMINOR    "16"
 
 //#define DEMOMODE              // generate random power values for checking coloring and arrows
 
@@ -240,6 +242,10 @@ public:
 
     // Ford Capri (nur Anzeige, -1 = unbekannt)
     Q_PROPERTY(double evSoc MEMBER m_evSoc NOTIFY chargingDataChanged)
+    Q_PROPERTY(int evLimitSoc READ evLimitSoc NOTIFY evLimitChanged)
+    Q_PROPERTY(int evLimitRequested READ evLimitRequested NOTIFY evLimitChanged)
+    Q_PROPERTY(bool evLimitAllowed READ evLimitAllowed NOTIFY evLimitChanged)
+    Q_PROPERTY(QString evLimitError READ evLimitError NOTIFY evLimitChanged)
     Q_PROPERTY(double evRange MEMBER m_evRange NOTIFY chargingDataChanged)
     Q_PROPERTY(double evOdometer MEMBER m_evOdometer NOTIFY chargingDataChanged)
     Q_PROPERTY(QString evSource MEMBER m_evSource NOTIFY chargingDataChanged)
@@ -322,6 +328,10 @@ Q_SIGNALS:
     void showEvalPtsTxt(void);
 
 public:
+    int evLimitSoc() const { return downler.evLimitSoc(); }
+    int evLimitRequested() const { return downler.evLimitRequested(); }
+    bool evLimitAllowed() const { return downler.evLimitAllowed(); }
+    QString evLimitError() const { return downler.evLimitError(); }
     bool haControlAllowed() const { return downler.haControlAllowed(); }
     bool haAutoEnabled() const { return downler.haAutoEnabled(); }
     int haPhaseSelection() const { return downler.haPhaseSelection(); }
@@ -329,6 +339,7 @@ public:
 
 signals:
     void haControlChanged();
+    void evLimitChanged();
 
 public slots:
     void switchEVIcons();                   // change visualisation of car/scooter (icon or real picture)
@@ -347,6 +358,7 @@ public slots:
     void setBatDcControl(qreal);
     void setBufferSoc(int);
     void setPrioritySoc(int);
+    void setEVLimitSoc(int soc) { downler.doSetEVLimitSoc(soc); }
 
     void setChargerPhases(int);             // set Charger Phases to 0(automatic), 1, 3
 

@@ -25,7 +25,7 @@ QtObject {
     property string generatorGaubeEnergy: "5.3"
     property string generatorGarageEnergy: "9.8"
     property string genTotalEnergy: "24.6"
-    property url sunColor: Qt.resolvedUrl("../Icons/Sonne_weiss_transparent.png")
+    property url sunColor: Qt.resolvedUrl("../Icons/Sonne_invers_gruen.png")
     property real sunAngle: 22.5
 
     // Haus, Batterie und Netz
@@ -50,6 +50,11 @@ QtObject {
     property real evOdometer: 8554
     property string evSource: "evcc"
     property bool evSocStale: false
+    property int evLimitSoc: 80
+    property int evLimitRequested: -1
+    property bool evLimitAllowed: true
+    property string evLimitError: ""
+    function setEVLimitSoc(value) { evLimitSoc = value; }
     property bool evRangeStale: false
     property bool evOdometerStale: false
     property bool evHaStale: false
